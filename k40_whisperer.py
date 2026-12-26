@@ -17,8 +17,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 """
-version = '0.71'
-title_text = "K40 Whisperer V"+version
+version = '0.90'
+title_text = "K40 Whisperer MarNat V"+version
 
 import sys
 from math import *

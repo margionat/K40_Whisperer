@@ -1,4 +1,4 @@
-# K40 Whisperer (MarNat Fork)
+# K40 Whisperer (MarNat Fork - v0.90)
 
 Custom fork of **K40 Whisperer 0.71** by [Scorch Works](https://www.scorchworks.com/K40whisperer/k40whisperer.html), combining improvements from multiple community forks on top of the latest 0.71 upstream release.
 
