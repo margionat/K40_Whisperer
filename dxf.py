@@ -359,6 +359,9 @@ class DXF_CLASS:
         self.coords = []
         self.cut_coords = []
         self.eng_coords = []
+        self.cut_coords_by_layer = {}   # layer_name -> [[x0,y0,x1,y1], ...]
+        self.eng_coords_by_layer = {}   # layer_name -> [[x0,y0,x1,y1], ...]
+        self.layer_order = []           # layer names in DXF table order
         strings = []
         floats = []
         ints = []
@@ -588,10 +591,17 @@ class DXF_CLASS:
             except:
                 pass
             
+        layer_key = layer if isinstance(layer, str) else (layer[0] if layer else '0')
         if Color_Blue or Layer_Engrave:
             self.eng_coords.append([x0,y0,x1,y1])
+            if layer_key not in self.eng_coords_by_layer:
+                self.eng_coords_by_layer[layer_key] = []
+            self.eng_coords_by_layer[layer_key].append([x0,y0,x1,y1])
         else: #if (color >= 10 and color <=28) or (color >= 230 and color <=249): #red
             self.cut_coords.append([x0,y0,x1,y1])
+            if layer_key not in self.cut_coords_by_layer:
+                self.cut_coords_by_layer[layer_key] = []
+            self.cut_coords_by_layer[layer_key].append([x0,y0,x1,y1])
             
         self.coords.append([x0,y0,x1,y1])
 
@@ -1179,6 +1189,8 @@ class DXF_CLASS:
             except:
                 name = None
             self.layer_color[name]=color
+            if name is not None and name not in self.layer_order:
+                self.layer_order.append(name)
 
         #Process Entities
         for e in en.entities:

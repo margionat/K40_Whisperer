@@ -47,36 +47,31 @@ DEBUG = False
 if DEBUG:
     import inspect
     
-VERSION = sys.version_info[0]
 LOAD_MSG = ""
 
-if VERSION == 3:
-    from tkinter import *
-    from tkinter.filedialog import *
-    import tkinter.messagebox
-    MAXINT = sys.maxsize
-    def trace_variable(variable, callback):
-        return variable.trace_add("write", callback)
-    def trace_delete(variable,callback):
-        return variable.trace_remove("write",callback)
-    
-else:
-    from Tkinter import *
-    from tkFileDialog import *
-    import tkMessageBox
-    MAXINT = sys.maxint
-    def trace_variable(variable, callback):
-        return variable.trace_variable("w", callback)
-    def trace_delete(variable,callback):
-        return variable.trace_vdelete("w",callback)
+from tkinter import *
+from tkinter.filedialog import *
+import tkinter.messagebox
+import tkinter.simpledialog as tkSimpleDialog
+import tkinter.font
 
-if VERSION < 3 and sys.version_info[1] < 6:
-    def next(item):
-        #return item.next()
-        return item.__next__()
+from ui.utils import trace_variable, trace_delete
+from ui.dialogs.units_dialog import UnitsDialog
+from ui.dialogs.stop_resume import Stop_ResumeDialog
+from ui.dialogs.pxpi_dialog import pxpiDialog
+import ui.dialogs.gen_settings as _gen_settings_dlg
+import ui.dialogs.raster_settings as _raster_settings_dlg
+import ui.dialogs.rotary_settings as _rotary_settings_dlg
+import ui.dialogs.trace_settings as _trace_settings_dlg
+import ui.dialogs.egv_send as _egv_send_dlg
+import ui.menu_bar as _menu_bar
+from ui.preview_panel import PreviewPanel as _PreviewPanel
+from ui.left_panel import LeftPanel as _LeftPanel
+from ui.advanced_panel import AdvancedPanel as _AdvancedPanel
 
 import math
 from time import time
+import json
 import os
 import re
 import binascii
@@ -143,8 +138,17 @@ class Application(Frame):
         self.move_head_window_temporary([0.0,0.0])
         #else:
         #    self.move_head_window_temporary([0.0,0.0])
-            
+
         self.pos_offset=[0.0,0.0]
+
+        # Clear DXF layer state when loading any new file
+        self._dxf_cut_by_layer = {}
+        self._dxf_eng_by_layer = {}
+        self._dxf_layer_order  = []
+        self._dxf_layer_vars   = {}
+        self._dxf_scale        = 1.0
+        if hasattr(self, '_layers_menu'):
+            self._rebuild_layers_menu()
         
     def createWidgets(self):
         self.initComplete = 0
@@ -472,6 +476,13 @@ class Application(Frame):
         self.UI_image = None
         self.pos_offset=[0.0,0.0]
         self.inkscape_warning = False
+
+        # DXF layer visibility state (populated by Open_DXF)
+        self._dxf_cut_by_layer = {}
+        self._dxf_eng_by_layer = {}
+        self._dxf_layer_order  = []
+        self._dxf_layer_vars   = {}
+        self._dxf_scale        = 1.0
         
         # Derived variables
         if self.units.get() == 'in':
@@ -507,258 +518,14 @@ class Application(Frame):
         
 
         # Canvas
-        lbframe = Frame( self.master )
-        self.PreviewCanvas_frame = lbframe
-        self.PreviewCanvas = Canvas(lbframe, width=self.w-(220+20), height=self.h-200, background="grey75")
-        self.PreviewCanvas.pack(side=LEFT, fill=BOTH, expand=1)
-        self.PreviewCanvas_frame.place(x=230, y=10)
-
-        self.PreviewCanvas.tag_bind('LaserTag',"<1>"              , self.mousePanStart)
-        self.PreviewCanvas.tag_bind('LaserTag',"<B1-Motion>"      , self.mousePan)
-        self.PreviewCanvas.tag_bind('LaserTag',"<ButtonRelease-1>", self.mousePanStop)
-
-        self.PreviewCanvas.tag_bind('LaserDot',"<3>"              , self.right_mousePanStart)
-        self.PreviewCanvas.tag_bind('LaserDot',"<B3-Motion>"      , self.right_mousePan)
-        self.PreviewCanvas.tag_bind('LaserDot',"<ButtonRelease-3>", self.right_mousePanStop)
+        self._preview_panel = _PreviewPanel(self)
 
         # Left Column #
-        self.separator1 = Frame(self.master, height=2, bd=1, relief=SUNKEN)
-        self.separator2 = Frame(self.master, height=2, bd=1, relief=SUNKEN)
-        self.separator3 = Frame(self.master, height=2, bd=1, relief=SUNKEN)
-        self.separator4 = Frame(self.master, height=2, bd=1, relief=SUNKEN)
-
-        #Speed
-        self.Label_Reng_feed_u = Label(self.master,textvariable=self.funits, anchor=W)
-        self.Entry_Reng_feed   = Entry(self.master,width="15")
-        self.Entry_Reng_feed.configure(textvariable=self.Reng_feed,justify='center',fg="black")
-        trace_variable(self.Reng_feed, self.Entry_Reng_feed_Callback)
-        self.NormalColor =  self.Entry_Reng_feed.cget('bg')
-
-        self.Label_Veng_feed_u = Label(self.master,textvariable=self.funits, anchor=W)
-        self.Entry_Veng_feed   = Entry(self.master,width="15")
-        self.Entry_Veng_feed.configure(textvariable=self.Veng_feed,justify='center',fg="blue")
-        trace_variable(self.Veng_feed, self.Entry_Veng_feed_Callback)
-        self.NormalColor =  self.Entry_Veng_feed.cget('bg')
-
-        self.Label_Vcut_feed_u = Label(self.master,textvariable=self.funits, anchor=W)
-        self.Entry_Vcut_feed   = Entry(self.master,width="15")
-        self.Entry_Vcut_feed.configure(textvariable=self.Vcut_feed,justify='center',fg="red")
-        trace_variable(self.Vcut_feed, self.Entry_Vcut_feed_Callback)
-        self.NormalColor =  self.Entry_Vcut_feed.cget('bg')
-
-        #Power
-        self.Label_feed_u  = Label(self.master,textvariable=self.funits_label, anchor=CENTER)
-        self.Label_power_u = Label(text="Power\nFraction", anchor=CENTER)
-
-        self.Label_time_u  = Label(text="Time\nmSec", anchor=CENTER)
-        self.Label_power2_u= Label(text="Power\nFraction", anchor=CENTER)
-                        
-        
-        self.Entry_Reng_power   = Entry(self.master,width="15")
-        self.Entry_Reng_power.configure(textvariable=self.Reng_power,justify='center',fg="black")
-        trace_variable(self.Reng_power, self.Entry_Reng_power_Callback)
-        self.NormalColor =  self.Entry_Reng_power.cget('bg')
-
-        self.Entry_Veng_power   = Entry(self.master,width="15")
-        self.Entry_Veng_power.configure(textvariable=self.Veng_power,justify='center',fg="blue")
-        trace_variable(self.Veng_power, self.Entry_Veng_power_Callback)
-        self.NormalColor =  self.Entry_Veng_power.cget('bg')
-
-        self.Entry_Vcut_power   = Entry(self.master,width="15")
-        self.Entry_Vcut_power.configure(textvariable=self.Vcut_power,justify='center',fg="red")
-        trace_variable(self.Vcut_power, self.Entry_Vcut_power_Callback)
-        self.NormalColor =  self.Entry_Vcut_power.cget('bg')
-
-        self.Entry_Gcode_power   = Entry(self.master,width="15")
-        self.Entry_Gcode_power.configure(textvariable=self.Gcode_power,justify='center',fg="red")
-        trace_variable(self.Gcode_power, self.Entry_Gcode_power_Callback)
-        self.NormalColor =  self.Entry_Gcode_power.cget('bg')
-
-
-        ### Test Fire ###
-        self.Test_Button  = Button(self.master,text="Test Fire Laser", command=self.Test_Fire)
-        self.Label_Test_time_u = Label(self.master,text="ms", anchor=W)
-        self.Entry_Test_time   = Entry(self.master,width="15")
-        self.Entry_Test_time.configure(textvariable=self.test_time,justify='center',fg="black")
-
-        trace_variable(self.test_time, self.Entry_Test_time_Callback)
-        self.NormalColor =  self.Entry_Test_time.cget('bg')
-        
-        self.Entry_Test_power   = Entry(self.master,width="15")
-        self.Label_Test_power_u = Label(self.master,text="%", anchor=W)
-        self.Entry_Test_power.configure(textvariable=self.test_power,justify='center',fg="black")
-        trace_variable(self.test_power, self.Entry_Test_power_Callback)
-        self.NormalColor =  self.Entry_Test_power.cget('bg')
-
-        ##################
-                        
-        # Buttons
-        self.Reng_Button  = Button(self.master,text="Raster Engrave", command=self.Raster_Eng)
-        self.Veng_Button  = Button(self.master,text="Vector Engrave", command=self.Vector_Eng)
-        self.Vcut_Button  = Button(self.master,text="Vector Cut"    , command=self.Vector_Cut)
-        self.Grun_Button  = Button(self.master,text="Run G-Code"    , command=self.Gcode_Cut)
-
-
-        self.Reng_Veng_Button      = Button(self.master,text="Raster and\nVector Engrave", command=self.Raster_Vector_Eng)
-        self.Veng_Vcut_Button      = Button(self.master,text="Vector Engrave\nand Cut", command=self.Vector_Eng_Cut)
-        self.Reng_Veng_Vcut_Button = Button(self.master,text="Raster Engrave\nVector Engrave\nand\nVector Cut", command=self.Raster_Vector_Cut)
-        
-        self.Label_Position_Control = Label(self.master,text="Position Controls:", anchor=W)
-        
-        self.Initialize_Button = Button(self.master,text="Initialize Laser Cutter", command=self.Initialize_Laser)
-
-        self.Open_Button       = Button(self.master,text="Open\nDesign File",   command=self.menu_File_Open_Design)
-        self.Reload_Button     = Button(self.master,text="Reload\nDesign File", command=self.menu_Reload_Design)
-        
-        self.Home_Button       = Button(self.master,text="Home",            command=self.Home)
-        self.UnLock_Button     = Button(self.master,text="Unlock Rail",     command=self.Unlock)
-        self.Stop_Button       = Button(self.master,text="Pause/Stop",      command=self.Stop)
-
-        try:            
-            self.left_image  = PhotoImage(data=K40_Whisperer_Images.left_B64,  format='gif')
-            self.right_image = PhotoImage(data=K40_Whisperer_Images.right_B64, format='gif')
-            self.up_image    = PhotoImage(data=K40_Whisperer_Images.up_B64,    format='gif')
-            self.down_image  = PhotoImage(data=K40_Whisperer_Images.down_B64,  format='gif')
-            
-            self.Right_Button   = Button(self.master,image=self.right_image, command=self.Move_Right)
-            self.Left_Button    = Button(self.master,image=self.left_image,  command=self.Move_Left)
-            self.Up_Button      = Button(self.master,image=self.up_image,    command=self.Move_Up)
-            self.Down_Button    = Button(self.master,image=self.down_image,  command=self.Move_Down)
-
-            self.UL_image  = PhotoImage(data=K40_Whisperer_Images.UL_B64, format='gif')
-            self.UR_image  = PhotoImage(data=K40_Whisperer_Images.UR_B64, format='gif')
-            self.LR_image  = PhotoImage(data=K40_Whisperer_Images.LR_B64, format='gif')
-            self.LL_image  = PhotoImage(data=K40_Whisperer_Images.LL_B64, format='gif')
-            self.CC_image  = PhotoImage(data=K40_Whisperer_Images.CC_B64, format='gif')
-
-            self.UL_Button = Button(self.master,image=self.UL_image, command=self.Move_UL)
-            self.UR_Button = Button(self.master,image=self.UR_image, command=self.Move_UR)
-            self.LR_Button = Button(self.master,image=self.LR_image, command=self.Move_LR)
-            self.LL_Button = Button(self.master,image=self.LL_image, command=self.Move_LL)
-            self.CC_Button = Button(self.master,image=self.CC_image, command=self.Move_CC)
-            
-        except:
-            self.Right_Button   = Button(self.master,text=">",          command=self.Move_Right)
-            self.Left_Button    = Button(self.master,text="<",          command=self.Move_Left)
-            self.Up_Button      = Button(self.master,text="^",          command=self.Move_Up)
-            self.Down_Button    = Button(self.master,text="v",          command=self.Move_Down)
-
-            self.UL_Button = Button(self.master,text=" ", command=self.Move_UL)
-            self.UR_Button = Button(self.master,text=" ", command=self.Move_UR)
-            self.LR_Button = Button(self.master,text=" ", command=self.Move_LR)
-            self.LL_Button = Button(self.master,text=" ", command=self.Move_LL)
-            self.CC_Button = Button(self.master,text=" ", command=self.Move_CC)
-
-        self.Label_Step   = Label(self.master,text="Jog Step", anchor=CENTER )
-        self.Label_Step_u = Label(self.master,textvariable=self.units, anchor=W)
-        self.Entry_Step   = Entry(self.master,width="15")
-        self.Entry_Step.configure(textvariable=self.jog_step, justify='center')
-        trace_variable(self.jog_step, self.Entry_Step_Callback)
-
-        ###########################################################################
-        self.GoTo_Button    = Button(self.master,text="Move To", command=self.GoTo)
-        
-        self.Entry_GoToX   = Entry(self.master,width="15",justify='center')
-        self.Entry_GoToX.configure(textvariable=self.gotoX)
-        trace_variable(self.gotoX, self.Entry_GoToX_Callback)
-        self.Entry_GoToY   = Entry(self.master,width="15",justify='center')
-        self.Entry_GoToY.configure(textvariable=self.gotoY)
-        trace_variable(self.gotoY, self.Entry_GoToY_Callback)
-        
-        self.Label_GoToX   = Label(self.master,text="X", anchor=CENTER )
-        self.Label_GoToY   = Label(self.master,text="Y", anchor=CENTER )
-        ###########################################################################
+        self._left_panel = _LeftPanel(self)
         # End Left Column #
 
-        # Advanced Column     #
-        self.separator_vert = Frame(self.master, height=2, bd=1, relief=SUNKEN)
-        self.Label_Advanced_column = Label(self.master,text="Advanced Settings",anchor=CENTER)
-        self.separator_adv = Frame(self.master, height=2, bd=1, relief=SUNKEN)       
-
-        self.Label_Halftone_adv = Label(self.master,text="Halftone (Dither)")
-        self.Checkbutton_Halftone_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_Halftone_adv.configure(variable=self.halftone)
-        trace_variable(self.halftone, self.View_Refresh_and_Reset_RasterPath) #self.menu_View_Refresh_Callback
-
-        self.Label_Negate_adv = Label(self.master,text="Invert Raster Color")
-        self.Checkbutton_Negate_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_Negate_adv.configure(variable=self.negate)
-        trace_variable(self.negate, self.View_Refresh_and_Reset_RasterPath)
-
-        self.separator_adv2 = Frame(self.master, height=2, bd=1, relief=SUNKEN)  
-
-        self.Label_Mirror_adv = Label(self.master,text="Mirror Design")
-        self.Checkbutton_Mirror_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_Mirror_adv.configure(variable=self.mirror)
-        trace_variable(self.mirror, self.View_Refresh_and_Reset_RasterPath)
-
-        self.Label_Rotate_adv = Label(self.master,text="Rotate Design")
-        self.Checkbutton_Rotate_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_Rotate_adv.configure(variable=self.rotate)
-        trace_variable(self.rotate, self.View_Refresh_and_Reset_RasterPath)
-
-        self.separator_adv3 = Frame(self.master, height=2, bd=1, relief=SUNKEN)
-        
-        self.Label_inputCSYS_adv = Label(self.master,text="Use Input CSYS")
-        self.Checkbutton_inputCSYS_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_inputCSYS_adv.configure(variable=self.inputCSYS)
-        trace_variable(self.inputCSYS, self.menu_View_inputCSYS_Refresh_Callback)
-
-        self.Label_Inside_First_adv = Label(self.master,text="Cut Inside First")
-        self.Checkbutton_Inside_First_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_Inside_First_adv.configure(variable=self.inside_first)
-        trace_variable(self.inside_first, self.menu_Inside_First_Callback)
-
-        self.Label_Inside_First_adv = Label(self.master,text="Cut Inside First")
-        self.Checkbutton_Inside_First_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_Inside_First_adv.configure(variable=self.inside_first)
-
-        self.Label_Rotary_Enable_adv = Label(self.master,text="Use Rotary Settings")
-        self.Checkbutton_Rotary_Enable_adv = Checkbutton(self.master,text="")
-        self.Checkbutton_Rotary_Enable_adv.configure(variable=self.rotary)
-        trace_variable(self.rotary, self.Reset_RasterPath_and_Update_Time)
-
-
-        #####
-        self.separator_comb = Frame(self.master, height=2, bd=1, relief=SUNKEN)  
-
-        self.Label_Comb_Engrave_adv = Label(self.master,text="Group Engrave Tasks")
-        self.Checkbutton_Comb_Engrave_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_Comb_Engrave_adv.configure(variable=self.comb_engrave)
-        trace_variable(self.comb_engrave, self.menu_View_Refresh_Callback)
-
-        self.Label_Comb_Vector_adv = Label(self.master,text="Group Vector Tasks")
-        self.Checkbutton_Comb_Vector_adv = Checkbutton(self.master,text=" ", anchor=W)
-        self.Checkbutton_Comb_Vector_adv.configure(variable=self.comb_vector)
-        trace_variable(self.comb_vector, self.menu_View_Refresh_Callback) 
-        #####
-        
-        self.Label_Reng_passes = Label(self.master,text="Raster Eng. Passes")
-        self.Entry_Reng_passes   = Entry(self.master,width="15")
-        self.Entry_Reng_passes.configure(textvariable=self.Reng_passes,justify='center',fg="black")
-        trace_variable(self.Reng_passes, self.Entry_Reng_passes_Callback)
-        self.NormalColor =  self.Entry_Reng_passes.cget('bg')
-
-        self.Label_Veng_passes = Label(self.master,text="Vector Eng. Passes")
-        self.Entry_Veng_passes   = Entry(self.master,width="15")
-        self.Entry_Veng_passes.configure(textvariable=self.Veng_passes,justify='center',fg="blue")
-        trace_variable(self.Veng_passes, self.Entry_Veng_passes_Callback)
-        self.NormalColor =  self.Entry_Veng_passes.cget('bg')
-
-        self.Label_Vcut_passes = Label(self.master,text="Vector Cut Passes")
-        self.Entry_Vcut_passes   = Entry(self.master,width="15")
-        self.Entry_Vcut_passes.configure(textvariable=self.Vcut_passes,justify='center',fg="red")
-        trace_variable(self.Vcut_passes, self.Entry_Vcut_passes_Callback)
-        self.NormalColor =  self.Entry_Vcut_passes.cget('bg')
-
-        self.Label_Gcde_passes = Label(self.master,text="G-Code Passes")
-        self.Entry_Gcde_passes   = Entry(self.master,width="15")
-        self.Entry_Gcde_passes.configure(textvariable=self.Gcde_passes,justify='center',fg="black")
-        trace_variable(self.Gcde_passes, self.Entry_Gcde_passes_Callback)
-        self.NormalColor =  self.Entry_Gcde_passes.cget('bg')
-
-        
-        self.Hide_Adv_Button = Button(self.master,text="Hide Advanced", command=self.Hide_Advanced)
+        # Advanced Column #
+        self._advanced_panel = _AdvancedPanel(self)
                 
         # End Right Column #
         self.calc_button = Button(self.master,text="Calculate Raster Time", command=self.menu_Calc_Raster_Time)
@@ -769,101 +536,11 @@ class Application(Frame):
         self.Entry_ContAngle = Entry()
 
         # Make Menu Bar
-        self.menuBar = Menu(self.master, relief = "raised", bd=2)
-
-        
-
-
-        top_File = Menu(self.menuBar, tearoff=0)
-        top_File.add("command", label = "Save Settings File", command = self.menu_File_Save)
-        top_File.add("command", label = "Read Settings File", command = self.menu_File_Open_Settings_File)
-
-        top_File.add_separator()
-        top_File.add("command", label = "Open Design (SVG/DXF/G-Code)"  , command = self.menu_File_Open_Design)
-        top_File.add("command", label = "Reload Design"          , command = self.menu_Reload_Design)
-
-        top_File.add_separator()    
-        top_File.add("command", label = "Send EGV File to Laser"             , command = self.menu_File_Open_EGV)
-
-        SaveEGVmenu = Menu(self.master, relief = "raised", bd=2, tearoff=0)
-        top_File.add_cascade(label="Save EGV File", menu=SaveEGVmenu)        
-        SaveEGVmenu.add("command", label = "Raster Engrave"     , command = self.menu_File_Raster_Engrave)
-        SaveEGVmenu.add("command", label = "Vector Engrave"     , command = self.menu_File_Vector_Engrave)
-        SaveEGVmenu.add("command", label = "Vector Cut"         , command = self.menu_File_Vector_Cut)
-        SaveEGVmenu.add("command", label = "G-Code Operations"  , command = self.menu_File_G_Code)
-        SaveEGVmenu.add_separator()   
-        SaveEGVmenu.add("command", label = "Raster and Vector Engrave"             , command = self.menu_File_Raster_Vector_Engrave)
-        SaveEGVmenu.add("command", label = "Vector Engrave and Cut"                , command = self.menu_File_Vector_Engrave_Cut)
-        SaveEGVmenu.add("command", label = "Raster, Vector Engrave and Vector Cut" , command = self.menu_File_Raster_Vector_Cut)
-        
-    
-        top_File.add_separator()
-        top_File.add("command", label = "Exit"              , command = self.menu_File_Quit)
-        
-        self.menuBar.add("cascade", label="File", menu=top_File)
-
-        #top_Edit = Menu(self.menuBar, tearoff=0)
-        #self.menuBar.add("cascade", label="Edit", menu=top_Edit)
-
-        top_View = Menu(self.menuBar, tearoff=0)
-        top_View.add("command", label = "Refresh   <F5>", command = self.menu_View_Refresh)
-        top_View.add_separator()
-        top_View.add_checkbutton(label = "Show Raster Image"  ,  variable=self.include_Reng ,command= self.menu_View_Refresh)
-        if DEBUG:
-            top_View.add_checkbutton(label = "Show Raster Paths" ,variable=self.include_Rpth ,command= self.menu_View_Refresh)
-        
-        top_View.add_checkbutton(label = "Show Vector Engrave",   variable=self.include_Veng ,command= self.menu_View_Refresh)
-        top_View.add_checkbutton(label = "Show Vector Cut"    ,   variable=self.include_Vcut ,command= self.menu_View_Refresh)
-        top_View.add_checkbutton(label = "Show G-Code Paths"  ,   variable=self.include_Gcde ,command= self.menu_View_Refresh)
-        top_View.add_separator()
-        top_View.add_checkbutton(label = "Show Time Estimates",   variable=self.include_Time ,command= self.menu_View_Refresh)
-        top_View.add_checkbutton(label = "Zoom to Design Size",   variable=self.zoom2image   ,command= self.menu_View_Refresh)
-
-        #top_View.add_separator()
-        #top_View.add("command", label = "computeAccurateReng",command= self.computeAccurateReng)
-        #top_View.add("command", label = "computeAccurateVeng",command= self.computeAccurateVeng)
-        #top_View.add("command", label = "computeAccurateVcut",command= self.computeAccurateVcut)
-
-        self.menuBar.add("cascade", label="View", menu=top_View)
-
-        top_Tools = Menu(self.menuBar, tearoff=0)
-        self.menuBar.add("cascade", label="Tools", menu=top_Tools)
-        USBmenu = Menu(self.master, relief = "raised", bd=2, tearoff=0)
-          
-        top_Tools.add("command", label = "Calculate Raster Time", command = self.menu_Calc_Raster_Time)
-        top_Tools.add("command", label = "Trace Design Boundary <Ctrl-t>", command = self.TRACE_Settings_Window)
-        top_Tools.add_separator()
-        top_Tools.add("command", label = "Initialize Laser <Ctrl-i>", command = self.Initialize_Laser)
-        top_Tools.add("command", label = "Unfreeze Laser <Ctrl-f>"  , command = self.Unfreeze_Laser)
-        top_Tools.add_cascade(label="USB", menu=USBmenu)
-        USBmenu.add("command", label = "Reset USB", command = self.Reset)
-        USBmenu.add("command", label = "Release USB", command = self.Release_USB)
-
-                    
-
-        #top_USB = Menu(self.menuBar, tearoff=0)
-        #top_USB.add("command", label = "Reset USB", command = self.Reset)
-        #top_USB.add("command", label = "Release USB", command = self.Release_USB)
-        #top_USB.add("command", label = "Initialize Laser", command = self.Initialize_Laser)
-        #self.menuBar.add("cascade", label="USB", menu=top_USB)
-        
-
-        top_Settings = Menu(self.menuBar, tearoff=0)
-        top_Settings.add("command", label = "General Settings <F2>", command = self.GEN_Settings_Window)
-        top_Settings.add("command", label = "Raster Settings <F3>",  command = self.RASTER_Settings_Window)
-        top_Settings.add("command", label = "Rotary Settings <F4>",  command = self.ROTARY_Settings_Window)
-        top_Settings.add_separator()
-        top_Settings.add_checkbutton(label = "Advanced Settings <F6>", variable=self.advanced ,command= self.menu_View_Refresh)
-        
-        self.menuBar.add("cascade", label="Settings", menu=top_Settings)
-        
-        top_Help = Menu(self.menuBar, tearoff=0)
-        top_Help.add("command", label = "About (e-mail)", command = self.menu_Help_About)
-        top_Help.add("command", label = "K40 Whisperer Web Page", command = self.menu_Help_Web)
-        top_Help.add("command", label = "Manual (Web Page)", command = self.menu_Help_Manual)
-        self.menuBar.add("cascade", label="Help", menu=top_Help)
-
-        self.master.config(menu=self.menuBar)
+        self.menuBar = _menu_bar.build(self, self.master, debug=DEBUG)
+        self._recent_files = []
+        self.load_recent_files()
+        self._ref_points = []
+        self.load_ref_points()
 
         ##########################################################################
         #                  Config File and command line options                  #
@@ -2021,8 +1698,60 @@ class Application(Frame):
 
             
         self.DESIGN_FILE = fileselect
+        self.add_to_recent_files(fileselect)
         self.menu_View_Refresh()
-        
+
+    # -------------------------------------------------------------------------
+    # Recent files
+    # -------------------------------------------------------------------------
+    def _recent_files_path(self):
+        data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+        os.makedirs(data_dir, exist_ok=True)
+        return os.path.join(data_dir, "recent_files.json")
+
+    def load_recent_files(self):
+        path = self._recent_files_path()
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                self._recent_files = json.load(f)
+        except Exception:
+            self._recent_files = []
+        self._rebuild_recent_menu()
+
+    def save_recent_files(self):
+        try:
+            with open(self._recent_files_path(), "w", encoding="utf-8") as f:
+                json.dump(self._recent_files, f, indent=2)
+        except Exception:
+            pass
+
+    def add_to_recent_files(self, path):
+        path = os.path.abspath(path)
+        files = [f for f in self._recent_files if f != path]
+        files.insert(0, path)
+        self._recent_files = files[:10]
+        self.save_recent_files()
+        self._rebuild_recent_menu()
+
+    def _rebuild_recent_menu(self):
+        m = self._recent_files_menu
+        m.delete(0, "end")
+        if not self._recent_files:
+            m.add_command(label="(No recent files)", state="disabled")
+        else:
+            for p in self._recent_files:
+                m.add_command(label=p, command=lambda f=p: self._open_recent_file(f))
+
+    def _open_recent_file(self, path):
+        if not os.path.isfile(path):
+            self.statusMessage.set("File not found: %s" % path)
+            self.statusbar.configure(bg='red')
+            return
+        self.DESIGN_FILE = path
+        self.add_to_recent_files(path)
+        self.menu_Reload_Design()
+    # -------------------------------------------------------------------------
+
     def menu_File_Raster_Engrave(self):
         self.menu_File_save_EGV(operation_type="Raster_Eng")
         
@@ -2100,6 +1829,7 @@ class Application(Frame):
         if fileselect != '' and fileselect != ():
             self.resetPath()
             self.DESIGN_FILE = fileselect
+            self.add_to_recent_files(fileselect)
             self.EGV_Send_Window(fileselect)
         
     def Open_EGV(self,filemname,n_passes=1):
@@ -2663,14 +2393,26 @@ class Application(Frame):
         ##########################
         ###   Create ECOORDS   ###
         ##########################
-        self.VcutData.make_ecoords(dxf_cut_coords    ,scale=dxf_scale)
-        self.VengData.make_ecoords(dxf_engrave_coords,scale=dxf_scale)
+        # Store per-layer raw coords and scale so layer toggling can rebuild ecoords.
+        self._dxf_cut_by_layer = dxf_import.cut_coords_by_layer
+        self._dxf_eng_by_layer = dxf_import.eng_coords_by_layer
+        self._dxf_scale        = dxf_scale
 
-        xmin = min(self.VcutData.bounds[0],self.VengData.bounds[0])
-        xmax = max(self.VcutData.bounds[1],self.VengData.bounds[1])
-        ymin = min(self.VcutData.bounds[2],self.VengData.bounds[2])
-        ymax = max(self.VcutData.bounds[3],self.VengData.bounds[3])
-        self.Design_bounds = (xmin,xmax,ymin,ymax)
+        # Build ordered list of all layers that have any entities, in DXF table order.
+        all_entity_layers = (set(self._dxf_cut_by_layer) |
+                             set(self._dxf_eng_by_layer))
+        self._dxf_layer_order = [l for l in dxf_import.layer_order
+                                  if l in all_entity_layers]
+        for l in all_entity_layers:
+            if l not in self._dxf_layer_order:
+                self._dxf_layer_order.append(l)
+
+        # All layers visible by default
+        self._dxf_layer_vars = {n: BooleanVar(value=True)
+                                 for n in self._dxf_layer_order}
+
+        self._rebuild_layers_menu()
+        self._rebuild_dxf_ecoords()    # sets VcutData, VengData, Design_bounds
 
 
     def Open_Settings_File(self,filename):
@@ -3376,7 +3118,7 @@ class Application(Frame):
 
             
     ################################################################################
-    def Sort_Paths(self,ecoords,i_loop=2):
+    def Sort_Paths(self,ecoords,i_loop=2,start_x=0.0,start_y=0.0):
         ##########################
         ###   find loop ends   ###
         ##########################
@@ -3397,10 +3139,25 @@ class Application(Frame):
         # Find new order based on distance to next beg or end #
         #######################################################
         order_out = []
-        use_beg=0
-        if len(ecoords)>0:
-            order_out.append([Lbeg[0],Lend[0]])
-        inext = 0
+        if not Lbeg:
+            return order_out
+
+        # Pick the first loop: whichever start/end is nearest to (start_x, start_y)
+        min_dist  = (start_x-ecoords[Lbeg[0]][0])**2 + (start_y-ecoords[Lbeg[0]][1])**2
+        min_diste = (start_x-ecoords[Lend[0]][0])**2 + (start_y-ecoords[Lend[0]][1])**2
+        inext=0; inexte=0
+        for k in range(1,len(Lbeg)):
+            d  = (start_x-ecoords[Lbeg[k]][0])**2 + (start_y-ecoords[Lbeg[k]][1])**2
+            de = (start_x-ecoords[Lend[k]][0])**2 + (start_y-ecoords[Lend[k]][1])**2
+            if d  < min_dist:  min_dist=d;   inext=k
+            if de < min_diste: min_diste=de; inexte=k
+        if min_diste < min_dist:
+            use_beg=1; inext=inexte
+            order_out.append([Lend[inexte],Lbeg[inexte]])
+        else:
+            use_beg=0
+            order_out.append([Lbeg[inext],Lend[inext]])
+
         total=len(Lbeg)
         for i in range(total-1):
             if use_beg==1:
@@ -3678,8 +3435,11 @@ class Application(Frame):
                 Feed_Rate = float(self.Vcut_feed.get())*feed_factor
                 self.statusMessage.set("Vector Cut: Determining Cut Order....")
                 self.master.update()
-                if not self.VcutData.sorted and self.inside_first.get():
-                    self.VcutData.set_ecoords(self.optimize_paths(self.VcutData.ecoords),data_sorted=True)
+                if not self.VcutData.sorted:
+                    if self.inside_first.get():
+                        self.VcutData.set_ecoords(self.optimize_paths(self.VcutData.ecoords),data_sorted=True)
+                    else:
+                        self.VcutData.set_ecoords(self.optimize_paths(self.VcutData.ecoords,inside_check=False),data_sorted=True)
 
 
 ##                DEBUG_PLOT=False
@@ -4411,6 +4171,12 @@ class Application(Frame):
                     self.Entry_GoToX.place(x=x_entry_L, y=Yloc, width=w_entry, height=23)
                     self.Entry_GoToY.place(x=x_units_L, y=Yloc, width=w_entry, height=23)
                     ###########################################################################
+                    Yloc = Yloc + 28
+                    if self._dxf_layer_order:
+                        frame_h = min(len(self._dxf_layer_order) * 22 + 30, 240)
+                        self.layers_panel_frame.place(x=12, y=Yloc, width=200, height=frame_h)
+                    else:
+                        self.layers_panel_frame.place_forget()
                 else:
                     ###########################################################################
                     self.separator1.place_forget()
@@ -4421,6 +4187,12 @@ class Application(Frame):
                     Yloc=Yloc+6
                     self.Home_Button.place (x=12, y=Yloc, width=100, height=23)
                     self.UnLock_Button.place(x=12+100, y=Yloc, width=100, height=23)
+                    Yloc = Yloc + 28
+                    if self._dxf_layer_order:
+                        frame_h = min(len(self._dxf_layer_order) * 22 + 30, 240)
+                        self.layers_panel_frame.place(x=12, y=Yloc, width=200, height=frame_h)
+                    else:
+                        self.layers_panel_frame.place_forget()
                     ##
                     self.Label_Step.place_forget()
                     self.Label_Step_u.place_forget()
@@ -4447,7 +4219,10 @@ class Application(Frame):
                 self.Stop_Button.place (x=12, y=Yloc, width=100*2, height=30)
                 
                 self.Stop_Button.configure(bg='light coral')
-                Yloc=Yloc-10+10
+                Yloc = Yloc - 5 - 23
+                self.Simulate_Button.place(x=12, y=Yloc, width=200, height=23)
+                Yloc = Yloc - 3 - 20
+                self.Sim_Speed_Scale.place(x=12, y=Yloc, width=200, height=20)
 
                 wadv       = 220 #200
                 wadv_use   = wadv-20
@@ -4850,6 +4625,419 @@ class Application(Frame):
         return image_out
 
     ##########################################
+    #              SIMULATION                #
+    ##########################################
+    def Simulate_Engrave(self):
+        if getattr(self, '_sim_running', False):
+            self._stop_simulation()
+            return
+
+        # Require at least one visible vector dataset
+        has_vcut  = self.include_Vcut.get() and self.VcutData.ecoords != []
+        has_veng  = self.include_Veng.get() and self.VengData.ecoords != []
+        has_gcde  = self.include_Gcde.get() and self.GcodeData.ecoords != []
+        if not (has_vcut or has_veng or has_gcde):
+            self.statusMessage.set("No vector data to simulate")
+            self.statusbar.configure(bg='yellow')
+            return
+
+        # Sort paths the same way the real laser send does
+        if has_vcut and not self.VcutData.sorted:
+            if self.inside_first.get():
+                self.VcutData.set_ecoords(self.optimize_paths(self.VcutData.ecoords), data_sorted=True)
+            else:
+                self.VcutData.set_ecoords(self.optimize_paths(self.VcutData.ecoords, inside_check=False), data_sorted=True)
+        if has_veng and not self.VengData.sorted:
+            if self.inside_first.get():
+                self.VengData.set_ecoords(self.optimize_paths(self.VengData.ecoords), data_sorted=True)
+            else:
+                self.VengData.set_ecoords(self.optimize_paths(self.VengData.ecoords, inside_check=False), data_sorted=True)
+
+        # Draw static view and capture the coordinate transform
+        self.Plot_Data()
+        t = self._sim_transform
+
+        # Remove all vector/dot LaserTag items; background rects (segID) survive
+        self.PreviewCanvas.delete('LaserTag')
+
+        # Re-draw raster image if present (it was just cleared with LaserTag)
+        if self.RengData.image is not None and self.include_Reng.get() and self.UI_image is not None:
+            self.Plot_Raster(self.laserX + 0.001, self.laserY - 0.001,
+                             t['xlft'], t['ytop'], self.PlotScale, self.UI_image)
+
+        # Build combined sim_coords: [dx, dy, loop_id, color]
+        # dx/dy already in the same space Plot_Data passes to Plot_Line
+        sim_coords = []
+        loop_offset = 0
+
+        if has_vcut:
+            coords = self.VcutData.ecoords
+            if self.mirror.get() or self.rotate.get():
+                coords = self.mirror_rotate_vector_coords(coords)
+            for c in coords:
+                sim_coords.append([c[0] - t['xmin'], c[1] - t['ymax'], c[2] + loop_offset, 'red'])
+            loop_offset = (max(sc[2] for sc in sim_coords) + 1) if sim_coords else 0
+
+        if has_veng:
+            coords = self.VengData.ecoords
+            if self.mirror.get() or self.rotate.get():
+                coords = self.mirror_rotate_vector_coords(coords)
+            for c in coords:
+                sim_coords.append([c[0] - t['xmin'], c[1] - t['ymax'], c[2] + loop_offset, 'blue'])
+            loop_offset = (max(sc[2] for sc in sim_coords) + 1) if sim_coords else 0
+
+        if has_gcde:
+            coords = self.GcodeData.ecoords
+            if self.mirror.get() or self.rotate.get():
+                coords = self.mirror_rotate_vector_coords(coords)
+            for c in coords:
+                sim_coords.append([c[0] - t['xmin'], c[1] - t['ymax'], c[2] + loop_offset, 'white'])
+
+        if not sim_coords:
+            return
+
+        self._sim_running  = True
+        self._sim_coords   = sim_coords
+        self._sim_index    = 0
+        self._sim_loop_old = -1
+        self._sim_xold     = 0.0
+        self._sim_yold     = 0.0
+        self._sim_job      = None
+        self._sim_budget   = 0.0   # carry-over canvas-pixel budget
+
+        self.Simulate_Button.configure(text="Stop Sim")
+        self.statusbar.configure(bg='cyan')
+        self.statusMessage.set("Simulating...  0%")
+        self._sim_step()
+
+    def _sim_step(self):
+        if not self._sim_running:
+            return
+
+        t      = self._sim_transform
+        xlft   = t['xlft']
+        ytop   = t['ytop']
+        xshift = t['xshift']
+        yshift = t['yshift']
+        scale  = self.PlotScale
+
+        coords = self._sim_coords
+        n      = len(coords)
+        canvas = self.PreviewCanvas
+
+        # Budget in canvas pixels per 20ms frame; carry leftover from previous frame.
+        # The slider value is canvas pixels/second (unit-independent, scales with zoom).
+        speed  = float(self.Sim_Speed_Scale.get())
+        budget = self._sim_budget + speed * 0.020
+
+        xold, yold, loop_old = self._sim_xold, self._sim_yold, self._sim_loop_old
+        idx = self._sim_index
+
+        while idx < n:
+            c = coords[idx]
+            x1, y1, loop, color = c[0], c[1], c[2], c[3]
+
+            xp1 = xlft + (x1 + xshift) / scale
+            yp1 = ytop  - (y1 + yshift) / scale
+
+            if loop == loop_old:
+                xp0    = xlft + (xold + xshift) / scale
+                yp0    = ytop  - (yold + yshift) / scale
+                seg_px = sqrt((xp1 - xp0)**2 + (yp1 - yp0)**2)
+                if budget < seg_px:
+                    break   # not enough budget; draw this segment next frame
+                budget -= seg_px
+                canvas.create_line(xp0, yp0, xp1, yp1,
+                                   fill=color, capstyle='round', width=0,
+                                   tags='SimLine')
+            # rapid moves (loop change): free — no budget cost, no draw
+
+            xold, yold, loop_old = x1, y1, loop
+            idx += 1
+
+        self._sim_budget   = budget
+        self._sim_xold     = xold
+        self._sim_yold     = yold
+        self._sim_loop_old = loop_old
+        self._sim_index    = idx
+
+        # Move laser-head indicator
+        last = coords[max(0, idx - 1)]
+        cx = xlft + (last[0] + xshift) / scale
+        cy = ytop  - (last[1] + yshift) / scale
+        r  = 5
+        canvas.delete('SimHead')
+        canvas.create_oval(cx - r, cy - r, cx + r, cy + r,
+                           fill='yellow', outline='orange', width=2, tags='SimHead')
+
+        if idx >= n:
+            canvas.delete('SimHead')
+            self._sim_running = False
+            self.Simulate_Button.configure(text="Simulate")
+            self.statusbar.configure(bg='white')
+            self.statusMessage.set("Simulation complete")
+        else:
+            pct = int(idx * 100 / n)
+            self.statusMessage.set(f"Simulating...  {pct}%")
+            self._sim_job = self.master.after(20, self._sim_step)
+
+    def _stop_simulation(self):
+        self._sim_running = False
+        if getattr(self, '_sim_job', None) is not None:
+            try:
+                self.master.after_cancel(self._sim_job)
+            except Exception:
+                pass
+            self._sim_job = None
+        self.PreviewCanvas.delete('SimLine')
+        self.PreviewCanvas.delete('SimHead')
+        self.Simulate_Button.configure(text="Simulate")
+        self.menu_View_Refresh()
+
+    # -------------------------------------------------------------------------
+    # DXF Layer visibility
+    # -------------------------------------------------------------------------
+    def _rebuild_layers_menu(self):
+        m = self._layers_menu
+        m.delete(0, 'end')
+        if not self._dxf_layer_order:
+            m.add_command(label='(no DXF layers)', state='disabled')
+        else:
+            for name in self._dxf_layer_order:
+                types = []
+                if name in self._dxf_cut_by_layer:
+                    types.append('cut')
+                if name in self._dxf_eng_by_layer:
+                    types.append('eng')
+                suffix = '  [%s]' % '+'.join(types) if types else ''
+                m.add_checkbutton(label=name + suffix,
+                                  variable=self._dxf_layer_vars[name],
+                                  command=self._on_layer_toggle)
+        self._rebuild_layers_panel()
+
+    def _rebuild_layers_panel(self):
+        if not hasattr(self, 'layers_panel_frame'):
+            return
+        for child in self.layers_panel_frame.winfo_children():
+            child.destroy()
+        for name in self._dxf_layer_order:
+            types = []
+            if name in self._dxf_cut_by_layer:
+                types.append('cut')
+            if name in self._dxf_eng_by_layer:
+                types.append('eng')
+            suffix = '  [%s]' % '+'.join(types) if types else ''
+            Checkbutton(self.layers_panel_frame,
+                        text=name + suffix, anchor=W,
+                        variable=self._dxf_layer_vars[name],
+                        command=self._on_layer_toggle
+                        ).pack(fill=X, padx=4, pady=1)
+        # Trigger layout recalculation
+        try:
+            class _Ev:
+                widget = self.master
+            self.Master_Configure(_Ev(), update=1)
+        except Exception:
+            pass
+
+    def _on_layer_toggle(self):
+        self._rebuild_dxf_ecoords()
+        self.menu_View_Refresh()
+
+    def _rebuild_dxf_ecoords(self):
+        """Rebuild VcutData and VengData from the enabled DXF layers."""
+        enabled = {n for n, v in self._dxf_layer_vars.items() if v.get()}
+        scale   = self._dxf_scale
+
+        # ---- Vector Cut ----
+        cut_layers = [l for l in self._dxf_layer_order
+                      if l in self._dxf_cut_by_layer and l in enabled]
+        for l in self._dxf_cut_by_layer:
+            if l not in cut_layers and l in enabled:
+                cut_layers.append(l)
+
+        all_cut = []
+        loop_offset = 0
+        for lname in cut_layers:
+            tmp = ECoord()
+            tmp.make_ecoords(self._dxf_cut_by_layer[lname], scale=scale)
+            if not tmp.ecoords:
+                continue
+            if self.inside_first.get():
+                lec = self.optimize_paths(tmp.ecoords)
+            else:
+                lec = self.optimize_paths(tmp.ecoords, inside_check=False)
+            for pt in lec:
+                pt[2] += loop_offset
+            loop_offset = max(pt[2] for pt in lec) + 1
+            all_cut.extend(lec)
+        self.VcutData.set_ecoords(all_cut, data_sorted=True)
+        if all_cut:
+            xs = [p[0] for p in all_cut]
+            ys = [p[1] for p in all_cut]
+            self.VcutData.bounds = (min(xs), max(xs), min(ys), max(ys))
+        else:
+            self.VcutData.bounds = (0, 0, 0, 0)
+
+        # ---- Vector Engrave ----
+        eng_layers = [l for l in self._dxf_layer_order
+                      if l in self._dxf_eng_by_layer and l in enabled]
+        for l in self._dxf_eng_by_layer:
+            if l not in eng_layers and l in enabled:
+                eng_layers.append(l)
+
+        flat_eng = []
+        for lname in eng_layers:
+            flat_eng.extend(self._dxf_eng_by_layer[lname])
+        self.VengData.make_ecoords(flat_eng, scale=scale)
+
+        # ---- Update Design_bounds ----
+        xmin = min(self.VcutData.bounds[0], self.VengData.bounds[0])
+        xmax = max(self.VcutData.bounds[1], self.VengData.bounds[1])
+        ymin = min(self.VcutData.bounds[2], self.VengData.bounds[2])
+        ymax = max(self.VcutData.bounds[3], self.VengData.bounds[3])
+        self.Design_bounds = (xmin, xmax, ymin, ymax)
+    # -------------------------------------------------------------------------
+
+    # -------------------------------------------------------------------------
+    # Reference Points
+    # -------------------------------------------------------------------------
+    def _ref_points_path(self):
+        data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+        os.makedirs(data_dir, exist_ok=True)
+        return os.path.join(data_dir, "reference_points.json")
+
+    def load_ref_points(self):
+        try:
+            with open(self._ref_points_path(), "r", encoding="utf-8") as f:
+                self._ref_points = json.load(f)
+        except Exception:
+            self._ref_points = []
+
+    def save_ref_points(self):
+        try:
+            with open(self._ref_points_path(), "w", encoding="utf-8") as f:
+                json.dump(self._ref_points, f, indent=2)
+        except Exception:
+            pass
+
+    def _draw_ref_points(self, xlft, ytop, scale):
+        canvas = self.PreviewCanvas
+        canvas.delete('RefPoint')
+        if not getattr(self, '_ref_points', None):
+            return
+        if self.HomeUR.get():
+            maxx = float(self.LaserXsize.get()) / self.units_scale
+        for i, pt in enumerate(self._ref_points):
+            x, y = pt['x'], pt['y']
+            if self.HomeUR.get():
+                xplt = xlft + (maxx - x) / scale
+            else:
+                xplt = xlft + x / scale
+            yplt = ytop - y / scale
+            tag_i = 'RefPoint_%d' % i
+            size = 8
+            canvas.create_line(xplt - size, yplt, xplt + size, yplt,
+                               fill='lime green', width=2, tags=('RefPoint', tag_i))
+            canvas.create_line(xplt, yplt - size, xplt, yplt + size,
+                               fill='lime green', width=2, tags=('RefPoint', tag_i))
+            # invisible oval for a larger click target
+            canvas.create_oval(xplt - size, yplt - size, xplt + size, yplt + size,
+                               outline='', fill='', tags=('RefPoint', tag_i))
+            label = pt.get('name', str(i + 1))
+            canvas.create_text(xplt + size + 2, yplt - size,
+                               text=label, fill='lime green', anchor='w',
+                               font=('Arial', 7, 'bold'), tags=('RefPoint', tag_i))
+
+    def _get_refpoint_idx(self, event):
+        canvas = self.PreviewCanvas
+        items = canvas.find_closest(event.x, event.y)
+        if not items:
+            return None
+        for tag in canvas.gettags(items[0]):
+            if tag.startswith('RefPoint_'):
+                try:
+                    return int(tag[len('RefPoint_'):])
+                except ValueError:
+                    pass
+        return None
+
+    def refpoint_left_click(self, event):
+        idx = self._get_refpoint_idx(event)
+        if idx is None or idx >= len(self._ref_points):
+            return
+        pt = self._ref_points[idx]
+        dx = pt['x'] - self.laserX
+        dy = pt['y'] - self.laserY
+        Xnew, Ynew = self.XY_in_bounds(dx, dy)
+        dxmils = round((Xnew - self.laserX) * 1000.0)
+        dymils = round((Ynew - self.laserY) * 1000.0)
+        if self.k40 is None:
+            self.laserX = Xnew
+            self.laserY = Ynew
+            self.menu_View_Refresh()
+        elif self.Send_Rapid_Move(dxmils, dymils):
+            self.laserX = Xnew
+            self.laserY = Ynew
+            self.menu_View_Refresh()
+
+    def refpoint_right_click(self, event):
+        idx = self._get_refpoint_idx(event)
+        if idx is None or idx >= len(self._ref_points):
+            return
+        menu = Menu(self.master, tearoff=0)
+        menu.add_command(label="Move...", command=lambda i=idx: self._refpoint_move(i))
+        menu.add_command(label="Delete",  command=lambda i=idx: self._refpoint_delete(i))
+        menu.tk_popup(event.x_root, event.y_root)
+
+    def _refpoint_ask_xy(self, title, default_x_in, default_y_in):
+        if self.units.get() == 'in':
+            sx = round(default_x_in, 4)
+            sy = round(default_y_in, 4)
+            unit = 'in'
+        else:
+            sx = round(default_x_in * 25.4, 3)
+            sy = round(default_y_in * 25.4, 3)
+            unit = 'mm'
+        nx = tkSimpleDialog.askfloat(title, "X (%s):" % unit,
+                                     initialvalue=sx, parent=self.master)
+        if nx is None:
+            return None, None
+        ny = tkSimpleDialog.askfloat(title, "Y (%s, negative = down):" % unit,
+                                     initialvalue=sy, parent=self.master)
+        if ny is None:
+            return None, None
+        if self.units.get() == 'in':
+            return float(nx), float(ny)
+        return float(nx) / 25.4, float(ny) / 25.4
+
+    def _refpoint_move(self, idx):
+        pt = self._ref_points[idx]
+        nx, ny = self._refpoint_ask_xy("Move Reference Point", pt['x'], pt['y'])
+        if nx is None:
+            return
+        self._ref_points[idx]['x'] = nx
+        self._ref_points[idx]['y'] = ny
+        self.save_ref_points()
+        self.menu_View_Refresh()
+
+    def _refpoint_delete(self, idx):
+        del self._ref_points[idx]
+        self.save_ref_points()
+        self.menu_View_Refresh()
+
+    def menu_Tools_Add_Ref_Point(self):
+        nx, ny = self._refpoint_ask_xy("Add Reference Point",
+                                       self.laserX, self.laserY)
+        if nx is None:
+            return
+        label = 'P%d' % (len(self._ref_points) + 1)
+        self._ref_points.append({'x': nx, 'y': ny, 'name': label})
+        self.save_ref_points()
+        self.menu_View_Refresh()
+    # -------------------------------------------------------------------------
+
+    ##########################################
     #        CANVAS PLOTTING STUFF           #
     ##########################################
     def Plot_Data(self):
@@ -5096,7 +5284,14 @@ class Application(Frame):
             head_offset=False
         
         self.Plot_circle(self.laserX+xoff,self.laserY+yoff,x_lft,y_top,self.PlotScale,dot_col,radius=5,cross_hair=head_offset)
-        
+
+        self._sim_transform = dict(
+            xmin=xmin, ymax=ymax,
+            xlft=x_lft, ytop=y_top,
+            xshift=XlineShift, yshift=YlineShift,
+        )
+        self._draw_ref_points(x_lft, y_top, self.PlotScale)
+
     def Plot_Raster(self, XX, YY, Xleft, Ytop, PlotScale, im):
         if (self.HomeUR.get()):
             maxx = float(self.LaserXsize.get()) / self.units_scale
@@ -5236,481 +5431,13 @@ class Application(Frame):
     #                         General Settings Window                              #
     ################################################################################
     def GEN_Settings_Window(self):
-        gen_width = 560
-        gen_settings = Toplevel(width=gen_width, height=700) #460+75)
-        gen_settings.grab_set() # Use grab_set to prevent user input in the main window
-        gen_settings.focus_set()
-        gen_settings.resizable(0,0)
-        gen_settings.title('General Settings')
-        gen_settings.iconname("General Settings")
-
-        D_Yloc  = 6
-        D_dY = 26
-        xd_label_L = 12
-
-        w_label=150
-        w_entry=40
-        w_units=45
-        xd_entry_L=xd_label_L+w_label+10
-        xd_units_L=xd_entry_L+w_entry+5
-        sep_border=10
-
-        #Radio Button
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Units = Label(gen_settings,text="Units")
-        self.Label_Units.place(x=xd_label_L, y=D_Yloc, width=113, height=21)
-        self.Radio_Units_IN = Radiobutton(gen_settings,text="inch", value="in",
-                                         width="100", anchor=W)
-        self.Radio_Units_IN.place(x=w_label+22, y=D_Yloc, width=75, height=23)
-        self.Radio_Units_IN.configure(variable=self.units, command=self.Entry_units_var_Callback )
-        self.Radio_Units_MM = Radiobutton(gen_settings,text="mm", value="mm",
-                                         width="100", anchor=W)
-        self.Radio_Units_MM.place(x=w_label+110, y=D_Yloc, width=75, height=23)
-        self.Radio_Units_MM.configure(variable=self.units, command=self.Entry_units_var_Callback )
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_init_home = Label(gen_settings,text="Home Upon Initialize")
-        self.Label_init_home.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_init_home = Checkbutton(gen_settings,text="", anchor=W)
-        self.Checkbutton_init_home.place(x=xd_entry_L, y=D_Yloc, width=75, height=23)
-        self.Checkbutton_init_home.configure(variable=self.init_home)
-
-        
-        D_Yloc=D_Yloc+D_dY
-        self.Label_post_home = Label(gen_settings,text="After Job Finishes:")
-        self.Label_post_home.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-
-        Xoption_width = 120
-        Xoption_col1  = xd_entry_L
-        Xoption_col2  = xd_entry_L+Xoption_width
-        Xoption_col3  = xd_entry_L+Xoption_width*2
-        
-        self.Checkbutton_post_home = Checkbutton(gen_settings,text="Unlock Rail", anchor=W)
-        self.Checkbutton_post_home.place(x=Xoption_col1, y=D_Yloc, width=Xoption_width, height=23)
-        self.Checkbutton_post_home.configure(variable=self.post_home)
-
-        self.Checkbutton_post_beep = Checkbutton(gen_settings,text="Beep", anchor=W)
-        self.Checkbutton_post_beep.place(x=Xoption_col2, y=D_Yloc, width=Xoption_width, height=23)
-        self.Checkbutton_post_beep.configure(variable=self.post_beep)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Checkbutton_post_disp = Checkbutton(gen_settings,text="Popup Report", anchor=W)
-        self.Checkbutton_post_disp.place(x=Xoption_col1, y=D_Yloc, width=Xoption_width, height=23)
-        self.Checkbutton_post_disp.configure(variable=self.post_disp)
-
-        self.Checkbutton_post_exec = Checkbutton(gen_settings,text="Run Batch File:", anchor=W, command=self.Set_Input_States_BATCH)
-        self.Checkbutton_post_exec.place(x=Xoption_col2, y=D_Yloc, width=Xoption_width, height=23)
-        self.Checkbutton_post_exec.configure(variable=self.post_exec)
-
-
-        self.Entry_Batch_Path = Entry(gen_settings)
-        self.Entry_Batch_Path.place(x=Xoption_col3, y=D_Yloc, width=Xoption_width, height=23)
-        self.Entry_Batch_Path.configure(textvariable=self.batch_path)
-        
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Preprocess_CRC = Label(gen_settings,text="Preprocess CRC Data")
-        self.Label_Preprocess_CRC.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_Preprocess_CRC = Checkbutton(gen_settings,text="", anchor=W)
-        self.Checkbutton_Preprocess_CRC.place(x=xd_entry_L, y=D_Yloc, width=75, height=23)
-        self.Checkbutton_Preprocess_CRC.configure(variable=self.pre_pr_crc)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Reduce_Memory = Label(gen_settings,text="Reduce Memory Use")
-        self.Label_Reduce_Memory.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_Reduce_Memory = Checkbutton(gen_settings,text="(needed for large designs or low memory computers)", anchor=W)
-        self.Checkbutton_Reduce_Memory.place(x=xd_entry_L, y=D_Yloc, width=350, height=23)
-        self.Checkbutton_Reduce_Memory.configure(variable=self.reduced_mem)
-        trace_variable(self.reduced_mem, self.Reduced_Memory_Callback)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Wait = Label(gen_settings,text="Wait for Laser to Finish")
-        self.Label_Wait.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_Wait = Checkbutton(gen_settings,text="(after all data has been sent over USB)", anchor=W)
-        self.Checkbutton_Wait.place(x=xd_entry_L, y=D_Yloc, width=350, height=23)
-        self.Checkbutton_Wait.configure(variable=self.wait)
-        #trace_variable(self.wait, self.Wait_Callback)
-        
-        #D_Yloc=D_Yloc+D_dY
-        #self.Label_Timeout = Label(gen_settings,text="USB Timeout")
-        #self.Label_Timeout.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        #self.Label_Timeout_u = Label(gen_settings,text="ms", anchor=W)
-        #self.Label_Timeout_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-        #self.Entry_Timeout = Entry(gen_settings,width="15")
-        #self.Entry_Timeout.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        #self.Entry_Timeout.configure(textvariable=self.t_timeout)
-        #trace_variable(self.t_timeout, self.Entry_Timeout_Callback)
-        #self.entry_set(self.Entry_Timeout,self.Entry_Timeout_Check(),2)
-
-        #D_Yloc=D_Yloc+D_dY
-        #self.Label_N_Timeouts = Label(gen_settings,text="Number of Timeouts")
-        #self.Label_N_Timeouts.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        #self.Entry_N_Timeouts = Entry(gen_settings,width="15")
-        #self.Entry_N_Timeouts.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        #self.Entry_N_Timeouts.configure(textvariable=self.n_timeouts)
-        #trace_variable(self.n_timeouts, self.Entry_N_Timeouts_Callback)
-        #self.entry_set(self.Entry_N_Timeouts,self.Entry_N_Timeouts_Check(),2)
-
-        D_Yloc=D_Yloc+D_dY*1.25
-        self.gen_separator1 = Frame(gen_settings, height=2, bd=1, relief=SUNKEN)
-        self.gen_separator1.place(x=xd_label_L, y=D_Yloc,width=gen_width-40, height=2)
-
-        D_Yloc=D_Yloc+D_dY*.25
-        self.Label_Inkscape_title = Label(gen_settings,text="Inkscape Options")
-        self.Label_Inkscape_title.place(x=xd_label_L, y=D_Yloc, width=gen_width-40, height=21)
-        
-        D_Yloc=D_Yloc+D_dY
-        font_entry_width=215
-        self.Label_Inkscape_Path = Label(gen_settings,text="Inkscape Executable")
-        self.Label_Inkscape_Path.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Entry_Inkscape_Path = Entry(gen_settings,width="15")
-        self.Entry_Inkscape_Path.place(x=xd_entry_L, y=D_Yloc, width=font_entry_width, height=23)
-        self.Entry_Inkscape_Path.configure(textvariable=self.inkscape_path)
-        self.Entry_Inkscape_Path.bind('<FocusIn>', self.Inkscape_Path_Message)
-        self.Inkscape_Path = Button(gen_settings,text="Find Inkscape")
-        self.Inkscape_Path.place(x=xd_entry_L+font_entry_width+10, y=D_Yloc, width=110, height=23)
-        self.Inkscape_Path.bind("<ButtonRelease-1>", self.Inkscape_Path_Click)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Ink_Timeout = Label(gen_settings,text="Inkscape Timeout")
-        self.Label_Ink_Timeout.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Label_Ink_Timeout_u = Label(gen_settings,text="minutes", anchor=W)
-        self.Label_Ink_Timeout_u.place(x=xd_units_L, y=D_Yloc, width=w_units*2, height=21)
-        self.Entry_Ink_Timeout = Entry(gen_settings,width="15")
-        self.Entry_Ink_Timeout.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Ink_Timeout.configure(textvariable=self.ink_timeout)
-        trace_variable(self.ink_timeout, self.Entry_Ink_Timeout_Callback)
-        self.entry_set(self.Entry_Ink_Timeout,self.Entry_Ink_Timeout_Check(),2)
-
-        D_Yloc=D_Yloc+D_dY*1.25
-        self.gen_separator2 = Frame(gen_settings, height=2, bd=1, relief=SUNKEN)
-        self.gen_separator2.place(x=xd_label_L, y=D_Yloc,width=gen_width-40, height=2)
-
-        D_Yloc=D_Yloc+D_dY*.25
-        self.Label_Inkscape_title2 = Label(gen_settings,text="Laser-M3 Options")
-        self.Label_Inkscape_title2.place(x=xd_label_L, y=D_Yloc, width=gen_width-40, height=21)
-        
-        D_Yloc=D_Yloc+D_dY
-        self.Labelshow_power = Label(gen_settings,text="Show Power Settings")
-        self.Labelshow_power.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbuttonshow_power = Checkbutton(gen_settings,text="", anchor=W)
-        self.Checkbuttonshow_power.place(x=xd_entry_L, y=D_Yloc, width=75, height=23)
-        self.Checkbuttonshow_power.configure(variable=self.show_power)
-        trace_variable(self.show_power, self.menu_View_Refresh_Callback)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Labelshow_test = Label(gen_settings,text="Show Test Fire Button")
-        self.Labelshow_test.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbuttonshow_test = Checkbutton(gen_settings,text="", anchor=W)
-        self.Checkbuttonshow_test.place(x=xd_entry_L, y=D_Yloc, width=75, height=23)
-        self.Checkbuttonshow_test.configure(variable=self.show_test)
-        trace_variable(self.show_test, self.menu_View_Refresh_Callback)
-        
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Max_Power = Label(gen_settings,text="Maximum Power Setting")
-        self.Label_Max_Power.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Label_Max_Power_u = Label(gen_settings,text="%   (Setting this too high may damage laser tube)", anchor=W)
-        #self.Label_Max_Power_u.configure( bg = 'white' )
-
-        self.Label_Max_Power_u.place(x=xd_units_L, y=D_Yloc, width=325, height=21)
-        self.Entry_Max_Power = Entry(gen_settings,width="15")
-        self.Entry_Max_Power.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Max_Power.configure(textvariable=self.max_power,justify='center')
-        trace_variable(self.max_power, self.Entry_Max_Power_Callback)
-        self.entry_set(self.Entry_Max_Power,self.Entry_Max_Power_Check(),2)
-
-        def update_gen_settings(input1=None,input2=None,input3=None):
-            self.menu_View_Refresh_Callback()
-            if self.board_name.get() == "LASER-M3":
-                self.Labelshow_power.configure(state="normal")
-                self.Checkbuttonshow_power.configure(state="normal")
-                self.Labelshow_test.configure(state="normal")
-                self.Checkbuttonshow_test.configure(state="normal")
-                self.Label_Max_Power.configure(state="normal")
-                self.Label_Max_Power_u.configure(state="normal")
-                self.Entry_Max_Power.configure(state="normal")
-            else:
-                self.Labelshow_power.configure(state="disabled")
-                self.Checkbuttonshow_power.configure(state="disabled")
-                self.Labelshow_test.configure(state="disabled")
-                self.Checkbuttonshow_test.configure(state="disabled")
-                self.Label_Max_Power.configure(state="disabled")
-                self.Label_Max_Power_u.configure(state="disabled")
-                self.Entry_Max_Power.configure(state="disabled")
-                
-                
-
-        update_gen_settings()
-        
-        D_Yloc=D_Yloc+D_dY*1.25
-        self.gen_separator3 = Frame(gen_settings, height=2, bd=1, relief=SUNKEN)
-        self.gen_separator3.place(x=xd_label_L, y=D_Yloc,width=gen_width-40, height=2)
-        
-        D_Yloc=D_Yloc+D_dY*.5
-        self.Label_no_com = Label(gen_settings,text="Home in Upper Right")
-        self.Label_no_com.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_no_com = Checkbutton(gen_settings,text="", anchor=W)
-        self.Checkbutton_no_com.place(x=xd_entry_L, y=D_Yloc, width=75, height=23)
-        self.Checkbutton_no_com.configure(variable=self.HomeUR)
-        trace_variable(self.HomeUR, self.menu_View_Refresh_Callback)
-
-        D_Yloc=D_Yloc+D_dY 
-        self.Label_Board_Name      = Label(gen_settings,text="Board Name", anchor=CENTER )
-        self.Board_Name_OptionMenu = OptionMenu(gen_settings, self.board_name,
-                                            "LASER-M3",
-                                            "LASER-M2",
-                                            "LASER-M1",
-                                            "LASER-M",
-                                            "LASER-B2",
-                                            "LASER-B1",
-                                            "LASER-B",
-                                            "LASER-A")
-        trace_variable(self.board_name, update_gen_settings)
-        
-        self.Label_Board_Name.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Board_Name_OptionMenu.place(x=xd_entry_L, y=D_Yloc, width=w_entry*3, height=23)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Laser_Area_Width = Label(gen_settings,text="Laser Area Width")
-        self.Label_Laser_Area_Width.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Label_Laser_Area_Width_u = Label(gen_settings,textvariable=self.units, anchor=W)
-        self.Label_Laser_Area_Width_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-        self.Entry_Laser_Area_Width = Entry(gen_settings,width="15")
-        self.Entry_Laser_Area_Width.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Laser_Area_Width.configure(textvariable=self.LaserXsize)
-        trace_variable(self.LaserXsize, self.Entry_Laser_Area_Width_Callback)
-        self.entry_set(self.Entry_Laser_Area_Width,self.Entry_Laser_Area_Width_Check(),2)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Laser_Area_Height = Label(gen_settings,text="Laser Area Height")
-        self.Label_Laser_Area_Height.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Label_Laser_Area_Height_u = Label(gen_settings,textvariable=self.units, anchor=W)
-        self.Label_Laser_Area_Height_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-        self.Entry_Laser_Area_Height = Entry(gen_settings,width="15")
-        self.Entry_Laser_Area_Height.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Laser_Area_Height.configure(textvariable=self.LaserYsize)
-        trace_variable(self.LaserYsize, self.Entry_Laser_Area_Height_Callback)
-        self.entry_set(self.Entry_Laser_Area_Height,self.Entry_Laser_Area_Height_Check(),2)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Laser_X_Scale = Label(gen_settings,text="X Scale Factor")
-        self.Label_Laser_X_Scale.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Entry_Laser_X_Scale = Entry(gen_settings,width="15")
-        self.Entry_Laser_X_Scale.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Laser_X_Scale.configure(textvariable=self.LaserXscale)
-        trace_variable(self.LaserXscale, self.Entry_Laser_X_Scale_Callback)
-        self.entry_set(self.Entry_Laser_X_Scale,self.Entry_Laser_X_Scale_Check(),2)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Laser_Y_Scale = Label(gen_settings,text="Y Scale Factor")
-        self.Label_Laser_Y_Scale.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Entry_Laser_Y_Scale = Entry(gen_settings,width="15")
-        self.Entry_Laser_Y_Scale.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Laser_Y_Scale.configure(textvariable=self.LaserYscale)
-        trace_variable(self.LaserYscale, self.Entry_Laser_Y_Scale_Callback)
-        self.entry_set(self.Entry_Laser_Y_Scale,self.Entry_Laser_Y_Scale_Check(),2)
-                
-        D_Yloc=D_Yloc+D_dY+10
-        self.Label_SaveConfig = Label(gen_settings,text="Configuration File")
-        self.Label_SaveConfig.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-
-        self.GEN_SaveConfig = Button(gen_settings,text="Save")
-        self.GEN_SaveConfig.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=21, anchor="nw")
-        self.GEN_SaveConfig.bind("<ButtonRelease-1>", self.Write_Config_File)
-        
-        ## Buttons ##
-        gen_settings.update_idletasks()
-        Ybut=int(gen_settings.winfo_height())-30
-        Xbut=int(gen_settings.winfo_width()/2)
-
-        self.GEN_Close = Button(gen_settings,text="Close")
-        self.GEN_Close.place(x=Xbut, y=Ybut, width=130, height=30, anchor="center")
-        self.GEN_Close.bind("<ButtonRelease-1>", self.Close_Current_Window_Click)
-
-        self.Set_Input_States_BATCH()
+        _gen_settings_dlg.open(self)
 
     ################################################################################
     #                          Raster Settings Window                              #
     ################################################################################
     def RASTER_Settings_Window(self):
-        Wset=425+280
-        Hset=330 #260
-        raster_settings = Toplevel(width=Wset, height=Hset)
-        raster_settings.grab_set() # Use grab_set to prevent user input in the main window
-        raster_settings.focus_set()
-        raster_settings.resizable(0,0)
-        raster_settings.title('Raster Settings')
-        raster_settings.iconname("Raster Settings")
-
-        D_Yloc  = 6
-        D_dY = 24
-        xd_label_L = 12
-
-        w_label=155
-        w_entry=60
-        w_units=35
-        xd_entry_L=xd_label_L+w_label+10
-        xd_units_L=xd_entry_L+w_entry+5
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Rstep   = Label(raster_settings,text="Scanline Step", anchor=CENTER )
-        self.Label_Rstep.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Label_Rstep_u = Label(raster_settings,text="in", anchor=W)
-        self.Label_Rstep_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-        self.Entry_Rstep   = Entry(raster_settings,width="15")
-        self.Entry_Rstep.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Rstep.configure(textvariable=self.rast_step)
-        trace_variable(self.rast_step, self.Entry_Rstep_Callback)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_EngraveUP = Label(raster_settings,text="Engrave Bottom Up")
-        self.Checkbutton_EngraveUP = Checkbutton(raster_settings,text=" ", anchor=W)
-        self.Checkbutton_EngraveUP.configure(variable=self.engraveUP)
-        self.Label_EngraveUP.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_EngraveUP.place(x=w_label+22, y=D_Yloc, width=75, height=23)
-        
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Halftone = Label(raster_settings,text="Halftone (Dither)")
-        self.Label_Halftone.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_Halftone = Checkbutton(raster_settings,text=" ", anchor=W, command=self.Set_Input_States_RASTER)
-        self.Checkbutton_Halftone.place(x=w_label+22, y=D_Yloc, width=75, height=23)
-        self.Checkbutton_Halftone.configure(variable=self.halftone)
-        trace_variable(self.halftone, self.menu_View_Refresh_Callback)
-
-        ############
-        D_Yloc=D_Yloc+D_dY 
-        self.Label_Halftone_DPI      = Label(raster_settings,text="Halftone Resolution", anchor=CENTER )
-
-        if self.reduced_mem.get():
-            if self.ht_size == "1000": self.ht_size = "500"
-            if self.ht_size == "333":  self.ht_size = "500"
-            if self.ht_size == "200":  self.ht_size = "250"
-            if self.ht_size == "143":  self.ht_size = "167"
-            self.Halftone_DPI_OptionMenu = OptionMenu(raster_settings, self.ht_size,
-                                                "500",
-                                                "250",
-                                                "167",
-                                                "125")
-        else:
-            self.Halftone_DPI_OptionMenu = OptionMenu(raster_settings, self.ht_size,
-                                                "1000",
-                                                "500",
-                                                "333",
-                                                "250",
-                                                "200",
-                                                "167",
-                                                "143",
-                                                "125")
-
-        self.Label_Halftone_DPI.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Halftone_DPI_OptionMenu.place(x=xd_entry_L, y=D_Yloc, width=w_entry+30, height=23)
-
-        self.Label_Halftone_u = Label(raster_settings,text="dpi", anchor=W)
-        self.Label_Halftone_u.place(x=xd_units_L+30, y=D_Yloc, width=w_units, height=21)
-
-        ############
-        D_Yloc=D_Yloc+D_dY+5
-        self.Label_bezier_M1  = Label(raster_settings,
-                                text="Slope, Black (%.1f)"%(self.bezier_M1_default),
-                                anchor=CENTER )
-        self.bezier_M1_Slider = Scale(raster_settings, from_=1, to=50, resolution=0.1, \
-                                orient=HORIZONTAL, variable=self.bezier_M1)
-        self.bezier_M1_Slider.place(x=xd_entry_L, y=D_Yloc, width=(Wset-xd_entry_L-25-280 ))
-        D_Yloc=D_Yloc+21
-        self.Label_bezier_M1.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        trace_variable(self.bezier_M1, self.bezier_M1_Callback)
-        
-        D_Yloc=D_Yloc+D_dY-8
-        self.Label_bezier_M2  = Label(raster_settings,
-                                text="Slope, White (%.2f)"%(self.bezier_M2_default),
-                                anchor=CENTER )
-        self.bezier_M2_Slider = Scale(raster_settings, from_=0.0, to=1, \
-                                orient=HORIZONTAL,resolution=0.01, variable=self.bezier_M2)
-        self.bezier_M2_Slider.place(x=xd_entry_L, y=D_Yloc, width=(Wset-xd_entry_L-25-280 ))
-        D_Yloc=D_Yloc+21
-        self.Label_bezier_M2.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        trace_variable(self.bezier_M2, self.bezier_M2_Callback)
-
-        D_Yloc=D_Yloc+D_dY-8
-        self.Label_bezier_weight   = Label(raster_settings,
-                                     text="Transition (%.1f)"%(self.bezier_M1_default),
-                                     anchor=CENTER )
-        self.bezier_weight_Slider = Scale(raster_settings, from_=0, to=10, resolution=0.1, \
-                                    orient=HORIZONTAL, variable=self.bezier_weight)
-        self.bezier_weight_Slider.place(x=xd_entry_L, y=D_Yloc, width=(Wset-xd_entry_L-25-280 ))
-        D_Yloc=D_Yloc+21
-        self.Label_bezier_weight.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        trace_variable(self.bezier_weight, self.bezier_weight_Callback)
-
-##        show_unsharp = False
-##        if DEBUG and show_unsharp:
-##            D_Yloc=D_Yloc+D_dY
-##            self.Label_UnsharpMask = Label(raster_settings,text="Unsharp Mask")
-##            self.Label_UnsharpMask.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-##            self.Checkbutton_UnsharpMask = Checkbutton(raster_settings,text=" ", anchor=W, command=self.Set_Input_States_Unsharp)
-##            self.Checkbutton_UnsharpMask.place(x=w_label+22, y=D_Yloc, width=75, height=23)
-##            self.Checkbutton_UnsharpMask.configure(variable=self.unsharp_flag)
-##            trace_variable(self.unsharp_flag, self.menu_View_Refresh_Callback)
-##
-##            D_Yloc=D_Yloc+D_dY
-##            self.Label_Unsharp_Radius   = Label(raster_settings,text="Unsharp Mask Radius", anchor=CENTER )
-##            self.Label_Unsharp_Radius.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-##            self.Label_Unsharp_Radius_u = Label(raster_settings,text="Pixels", anchor=W)
-##            self.Label_Unsharp_Radius_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-##            self.Entry_Unsharp_Radius   = Entry(raster_settings,width="15")
-##            self.Entry_Unsharp_Radius.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-##            self.Entry_Unsharp_Radius.configure(textvariable=self.unsharp_r)
-##            trace_variable(self.unsharp_r, self.Entry_Unsharp_Radius_Callback)
-##
-##            D_Yloc=D_Yloc+D_dY
-##            self.Label_Unsharp_Percent   = Label(raster_settings,text="Unsharp Mask Percent", anchor=CENTER )
-##            self.Label_Unsharp_Percent.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-##            self.Label_Unsharp_Percent_u = Label(raster_settings,text="%", anchor=W)
-##            self.Label_Unsharp_Percent_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-##            self.Entry_Unsharp_Percent   = Entry(raster_settings,width="15")
-##            self.Entry_Unsharp_Percent.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-##            self.Entry_Unsharp_Percent.configure(textvariable=self.unsharp_p)
-##            trace_variable(self.unsharp_p, self.Entry_Unsharp_Percent_Callback)
-##
-##            D_Yloc=D_Yloc+D_dY
-##            self.Label_Unsharp_Threshold   = Label(raster_settings,text="Unsharp Mask Threshold", anchor=CENTER )
-##            self.Label_Unsharp_Threshold.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-##            #self.Label_Unsharp_Threshold_u = Label(raster_settings,text="Pixels", anchor=W)
-##            #self.Label_Unsharp_Threshold_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-##            self.Entry_Unsharp_Threshold   = Entry(raster_settings,width="15")
-##            self.Entry_Unsharp_Threshold.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-##            self.Entry_Unsharp_Threshold.configure(textvariable=self.unsharp_t)
-##            trace_variable(self.unsharp_t, self.Entry_Unsharp_Threshold_Callback)        
-
-        # Bezier Canvas
-        self.Bezier_frame = Frame(raster_settings, bd=1, relief=SUNKEN)
-        self.Bezier_frame.place(x=Wset-280, y=10, height=265, width=265)
-        self.BezierCanvas = Canvas(self.Bezier_frame, background="white")
-        self.BezierCanvas.pack(side=LEFT, fill=BOTH, expand=1)
-        self.BezierCanvas.create_line( 5,260-0,260,260-255,fill="grey75", capstyle="round", width = 2, tags='perm')
-
-
-        M1 = self.bezier_M1_default
-        M2 = self.bezier_M2_default
-        w  = self.bezier_weight_default
-        num = 10
-        x,y = self.generate_bezier(M1,M2,w,n=num)
-        for i in range(0,num):
-            self.BezierCanvas.create_line( 5+x[i],260-y[i],5+x[i+1],260-y[i+1],fill="grey85", stipple='gray25',\
-                                           capstyle="round", width = 2, tags='perm')
-        
-
-        ## Buttons ##
-        raster_settings.update_idletasks()
-        Ybut=int(raster_settings.winfo_height())-30
-        Xbut=int(raster_settings.winfo_width()/2)
-
-        self.RASTER_Close = Button(raster_settings,text="Close")
-        self.RASTER_Close.place(x=Xbut, y=Ybut, width=130, height=30, anchor="center")
-        self.RASTER_Close.bind("<ButtonRelease-1>", self.Close_Current_Window_Click)
-
-        self.bezier_M1_Callback()
-        self.Set_Input_States_RASTER()
+        _raster_settings_dlg.open(self)
         #if DEBUG and show_unsharp:
         #    self.Set_Input_States_Unsharp()
 
@@ -5719,237 +5446,21 @@ class Application(Frame):
     #                         Rotary Settings Window                               #
     ################################################################################
     def ROTARY_Settings_Window(self):
-        rotary_settings = Toplevel(width=350, height=175)
-        rotary_settings.grab_set() # Use grab_set to prevent user input in the main window
-        rotary_settings.focus_set()
-        rotary_settings.resizable(0,0)
-        rotary_settings.title('Rotary Settings')
-        rotary_settings.iconname("Rotary Settings")
-
-        D_Yloc  = 6
-        D_dY = 30
-        xd_label_L = 12
-
-        w_label=180
-        w_entry=40
-        w_units=45
-        xd_entry_L=xd_label_L+w_label+10
-        xd_units_L=xd_entry_L+w_entry+5
-        sep_border=10
-        
-
-        D_Yloc=D_Yloc+D_dY-15
-        self.Label_Rotary_Enable = Label(rotary_settings,text="Use Rotary Settings")
-        self.Label_Rotary_Enable.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_Rotary_Enable = Checkbutton(rotary_settings,text="", anchor=W, command=self.Set_Input_States_Rotary)
-        self.Checkbutton_Rotary_Enable.place(x=xd_entry_L, y=D_Yloc, width=75, height=23)
-        self.Checkbutton_Rotary_Enable.configure(variable=self.rotary)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Laser_R_Scale = Label(rotary_settings,text="Rotary Scale Factor (Y axis)")
-        self.Label_Laser_R_Scale.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Entry_Laser_R_Scale = Entry(rotary_settings,width="15")
-        self.Entry_Laser_R_Scale.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Laser_R_Scale.configure(textvariable=self.LaserRscale)
-        trace_variable(self.LaserRscale, self.Entry_Laser_R_Scale_Callback)
-        self.entry_set(self.Entry_Laser_R_Scale,self.Entry_Laser_R_Scale_Check(),2)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Laser_Rapid_Feed = Label(rotary_settings,text="Rapid Speed (default=0)")
-        self.Label_Laser_Rapid_Feed.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Label_Laser_Rapid_Feed_u = Label(rotary_settings,textvariable=self.funits, anchor=W)
-        self.Label_Laser_Rapid_Feed_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-        self.Entry_Laser_Rapid_Feed = Entry(rotary_settings,width="15")
-        self.Entry_Laser_Rapid_Feed.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_Laser_Rapid_Feed.configure(textvariable=self.rapid_feed)
-        trace_variable(self.rapid_feed, self.Entry_Laser_Rapid_Feed_Callback)
-        self.entry_set(self.Entry_Laser_Rapid_Feed,self.Entry_Laser_Rapid_Feed_Check(),2)
-        
-        ## Buttons ##
-        rotary_settings.update_idletasks()
-        Ybut=int(rotary_settings.winfo_height())-30
-        Xbut=int(rotary_settings.winfo_width()/2)
-
-        self.GEN_Close = Button(rotary_settings,text="Close")
-        self.GEN_Close.place(x=Xbut, y=Ybut, width=130, height=30, anchor="center")
-        self.GEN_Close.bind("<ButtonRelease-1>", self.Close_Current_Window_Click)
-
-        self.Set_Input_States_Rotary()
+        _rotary_settings_dlg.open(self)
 
     ################################################################################
     #                            Trace Send Window                                 #
     ################################################################################
 
     def TRACE_Settings_Window(self, dummy=None):
-        if self.GUI_Disabled:
-            return
-        trace_window = Toplevel(width=350, height=210)
-        self.trace_window=trace_window
-        trace_window.grab_set() # Use grab_set to prevent user input in the main window during calculations
-        trace_window.resizable(0,0)
-        trace_window.title('Trace Boundary')
-        trace_window.iconname("Trace Boundary")
-
-        def Close_Click():
-            win_id=self.grab_current()
-            self.PreviewCanvas.delete('trace')
-            win_id.destroy()
-
-        def Close_and_Send_Click():
-            win_id=self.grab_current()
-            self.PreviewCanvas.delete('trace')
-            win_id.destroy()
-            self.Trace_Eng()
-
-        self.Label_Trace_Power = Label(trace_window,text="Laser Power Level During Trace")
-        self.Entry_Trace_Power = Entry(trace_window,width="15")
-        self.Label_Trace_Power_u = Label(trace_window,text="(0-10.0)", anchor=W)
-        
-        def Set_Input_States_Trace():
-            if self.trace_w_laser.get():
-                self.Label_Trace_Power.configure(state="normal")
-                self.Entry_Trace_Power.configure(state="normal")
-                self.Label_Trace_Power_u.configure(state="normal")
-            else:
-                self.Label_Trace_Power.configure(state="disabled")
-                self.Entry_Trace_Power.configure(state="disabled")
-                self.Label_Trace_Power_u.configure(state="disabled")
-
-        D_Yloc  = 0
-        D_dY = 28
-        xd_label_L = 12
-
-        w_label=225
-        w_entry=40
-        w_units=50
-        xd_entry_L=xd_label_L+w_label+10
-        xd_units_L=xd_entry_L+w_entry+5
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Trace_Gap = Label(trace_window,text="Gap Between Design and Trace")
-        self.Label_Trace_Gap.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Entry_Trace_Gap = Entry(trace_window,width="15")
-        self.Entry_Trace_Gap.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Label_Trace_Gap_u = Label(trace_window,textvariable=self.units, anchor=W)
-        self.Label_Trace_Gap_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-        self.Entry_Trace_Gap.configure(textvariable=self.trace_gap,justify='center')
-        trace_variable(self.trace_gap, self.Entry_Trace_Gap_Callback)
-        self.entry_set(self.Entry_Trace_Gap,self.Entry_Trace_Gap_Check(),2)
-        if not PYCLIPPER:
-            self.Label_Trace_Gap.configure(state="disabled")
-            self.Label_Trace_Gap_u.configure(state="disabled")
-            self.Entry_Trace_Gap.configure(state="disabled")
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Laser_Trace = Label(trace_window,text="Laser 'On' During Trace")
-        self.Label_Laser_Trace.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_Laser_Trace = Checkbutton(trace_window,text="", anchor=W,  command=Set_Input_States_Trace)
-        self.Checkbutton_Laser_Trace.place(x=xd_entry_L, y=D_Yloc, width=75, height=23)
-        self.Checkbutton_Laser_Trace.configure(variable=self.trace_w_laser)
-        Set_Input_States_Trace()
-
-        green = "#%02x%02x%02x" % (0, 200, 0)
-        if self.display_power:
-            D_Yloc=D_Yloc+D_dY
-            self.Label_Trace_Power.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-            self.Entry_Trace_Power.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-            self.Label_Trace_Power_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-            self.Entry_Trace_Power.configure(textvariable=self.Trace_power,justify='center',fg=green)
-            trace_variable(self.Trace_power, self.Entry_Trace_Power_Callback)
-            self.entry_set(self.Entry_Trace_Power,self.Entry_Trace_Power_Check(),2)
-            if not self.trace_w_laser.get():
-                self.Label_Trace_Power.configure(state="disabled")
-                self.Label_Trace_Power_u.configure(state="disabled")
-                self.Entry_Trace_Power.configure(state="disabled")
-            
-        D_Yloc=D_Yloc+D_dY
-        self.Trace_Button = Button(trace_window,text="Trace Boundary With Laser Head",command=Close_and_Send_Click)
-        self.Trace_Button.place(x=xd_label_L, y=D_Yloc, width=w_label, height=23)
-        
-        self.Entry_Trace_Speed = Entry(trace_window,width="15")
-        self.Entry_Trace_Speed.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        green = "#%02x%02x%02x" % (0, 200, 0)
-        self.Entry_Trace_Speed.configure(textvariable=self.trace_speed,justify='center',fg=green)
-        trace_variable(self.trace_speed, self.Entry_Trace_Speed_Callback)
-        self.entry_set(self.Entry_Trace_Speed,self.Entry_Trace_Speed_Check(),2)
-        self.Label_Trace_Speed_u = Label(trace_window,textvariable=self.funits, anchor=W)
-        self.Label_Trace_Speed_u.place(x=xd_units_L, y=D_Yloc, width=w_units, height=21)
-        
-        
-        ## Buttons ##
-        trace_window.update_idletasks()
-        Ybut=int(trace_window.winfo_height())-30
-        Xbut=int(trace_window.winfo_width()/2)
-
-        self.Trace_Close = Button(trace_window,text="Cancel",command=Close_Click)
-        self.Trace_Close.place(x=Xbut, y=Ybut, width=130, height=30, anchor="center")
-        ################################################################################
+        _trace_settings_dlg.open(self, dummy)
 
     ################################################################################
     #                            EGV Send Window                                   #
     ################################################################################
-    def EGV_Send_Window(self,EGV_filename):
-        
-        egv_send = Toplevel(width=400, height=180)
-        egv_send.grab_set() # Use grab_set to prevent user input in the main window during calculations
-        egv_send.resizable(0,0)
-        egv_send.title('EGV Send')
-        egv_send.iconname("EGV Send")
+    def EGV_Send_Window(self, EGV_filename):
+        _egv_send_dlg.open(self, EGV_filename)
 
-        D_Yloc  = 0
-        D_dY = 28
-        xd_label_L = 12
-
-        w_label=150
-        w_entry=40
-        w_units=35
-        xd_entry_L=xd_label_L+w_label+10
-        xd_units_L=xd_entry_L+w_entry+5
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_Preprocess_CRC = Label(egv_send,text="Preprocess CRC Data")
-        self.Label_Preprocess_CRC.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Checkbutton_Preprocess_CRC = Checkbutton(egv_send,text="", anchor=W)
-        self.Checkbutton_Preprocess_CRC.place(x=xd_entry_L, y=D_Yloc, width=75, height=23)
-        self.Checkbutton_Preprocess_CRC.configure(variable=self.pre_pr_crc)
-
-        D_Yloc=D_Yloc+D_dY
-        self.Label_N_EGV_Passes = Label(egv_send,text="Number of EGV Passes")
-        self.Label_N_EGV_Passes.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-        self.Entry_N_EGV_Passes = Entry(egv_send,width="15")
-        self.Entry_N_EGV_Passes.place(x=xd_entry_L, y=D_Yloc, width=w_entry, height=23)
-        self.Entry_N_EGV_Passes.configure(textvariable=self.n_egv_passes)
-        trace_variable(self.n_egv_passes, self.Entry_N_EGV_Passes_Callback)
-        self.entry_set(self.Entry_N_EGV_Passes,self.Entry_N_EGV_Passes_Check(),2)
-
-        D_Yloc=D_Yloc+D_dY
-        font_entry_width=215
-        self.Label_Inkscape_Path = Label(egv_send,text="EGV File:")
-        self.Label_Inkscape_Path.place(x=xd_label_L, y=D_Yloc, width=w_label, height=21)
-
-        EGV_Name = os.path.basename(EGV_filename)
-        self.Label_Inkscape_Path = Label(egv_send,text=EGV_Name,anchor="w") #,bg="yellow")
-        self.Label_Inkscape_Path.place(x=xd_entry_L, y=D_Yloc, width=200, height=21,anchor="nw")
-        
-        ## Buttons ##
-        egv_send.update_idletasks()
-        Ybut=int(egv_send.winfo_height())-30
-        Xbut=int(egv_send.winfo_width()/2)
-
-        self.EGV_Close = Button(egv_send,text="Cancel")
-        self.EGV_Close.place(x=Xbut, y=Ybut, width=130, height=30, anchor="e")
-        self.EGV_Close.bind("<ButtonRelease-1>", self.Close_Current_Window_Click)
-
-        def Close_and_Send_Click():
-            win_id=self.grab_current()
-            win_id.destroy()
-            self.Open_EGV(EGV_filename, n_passes=int( float(self.n_egv_passes.get()) ))
-            
-        self.EGV_Send = Button(egv_send,text="Send EGV Data",command=Close_and_Send_Click)
-        self.EGV_Send.place(x=Xbut, y=Ybut, width=130, height=30, anchor="w")
-        ################################################################################
-        
-        
 ################################################################################
 #             Function for outputting messages to different locations          #
 #            depending on what options are enabled                             #
@@ -5976,23 +5487,15 @@ def fmessage(text,newline=True):
 ################################################################################
 #                               Message Box                                    #
 ################################################################################
-def message_box(title,message):
-    title = "%s (K40 Whisperer V%s)" %(title,version)
-    if VERSION == 3:
-        tkinter.messagebox.showinfo(title,message)
-    else:
-        tkMessageBox.showinfo(title,message)
-        pass
+def message_box(title, message):
+    title = "%s (K40 Whisperer V%s)" %(title, version)
+    tkinter.messagebox.showinfo(title, message)
 
 ################################################################################
 #                          Message Box ask OK/Cancel                           #
 ################################################################################
 def message_ask_ok_cancel(title, mess):
-    if VERSION == 3:
-        result=tkinter.messagebox.askokcancel(title, mess)
-    else:
-        result=tkMessageBox.askokcancel(title, mess)
-    return result
+    return tkinter.messagebox.askokcancel(title, mess)
 
 ################################################################################
 #                         Debug Message Box                                    #
@@ -6001,359 +5504,12 @@ def debug_message(message):
     global DEBUG
     title = "Debug Message"
     if DEBUG:
-        if VERSION == 3:
-            tkinter.messagebox.showinfo(title,message)
-        else:
-            tkMessageBox.showinfo(title,message)
-            pass
+        tkinter.messagebox.showinfo(title, message)
 
-################################################################################
-#                         Choose Units Dialog                                  #
-################################################################################
-if VERSION < 3:
-    import tkSimpleDialog
-else:
-    import tkinter.simpledialog as tkSimpleDialog
-
-class UnitsDialog(tkSimpleDialog.Dialog):
-    def body(self, master):
-        self.resizable(0,0)
-        self.title('Units')
-        self.iconname("Units")
-        
-        self.uom = StringVar()
-        self.uom.set("Millimeters")
-
-        Label(master, text="Select DXF Import Units:").grid(row=0)
-        Radio_Units_IN = Radiobutton(master,text="Inches",        value="Inches")
-        Radio_Units_MM = Radiobutton(master,text="Millimeters",   value="Millimeters")
-        Radio_Units_CM = Radiobutton(master,text="Centimeters",   value="Centimeters")
-        
-        Radio_Units_IN.grid(row=1, sticky=W)
-        Radio_Units_MM.grid(row=2, sticky=W)
-        Radio_Units_CM.grid(row=3, sticky=W)
-
-        Radio_Units_IN.configure(variable=self.uom)
-        Radio_Units_MM.configure(variable=self.uom)
-        Radio_Units_CM.configure(variable=self.uom)
-
-    def apply(self):
-        self.result = self.uom.get()
-        return 
-
-class Stop_ResumeDialog(tkSimpleDialog.Dialog):
-    def __init__(self, parent, title):
-        self.answer = False
-        tkSimpleDialog.Dialog.__init__(self, parent, title) 
-
-    def body(self, frame):
-        line1 = "\nSending data to the laser from K40 Whisperer is currently Paused."
-        line2 = "Press \"Resume Job\" to resume the laser job currently in progress."
-        line3 = "Press \"Terminate Job\" to abort any jobs currently running..\n"
-        self.my_line1_label = Label(frame, width=60, text=line1)
-        self.my_line1_label.pack()
-        self.my_line2_label = Label(frame, width=60, text=line2)
-        self.my_line2_label.pack()
-        self.my_line3_label = Label(frame, width=60, text=line3)
-        self.my_line3_label.pack()
-        return frame
-
-    def continue_pressed(self):
-        self.answer = False
-        self.destroy()
-
-    def cancel_pressed(self):
-        self.answer = True
-        self.destroy()
-
-    def buttonbox(self):
-        self.ok_button = Button(self, text='Resume Job', width=15, command=self.continue_pressed)
-        self.ok_button.configure(bg='light green')
-        self.ok_button.pack(side="left")
-        self.cancel_button = Button(self, text='Terminate Job', width=15, command=self.cancel_pressed)
-        self.cancel_button.configure(bg='light coral')
-        self.cancel_button.pack(side="right")
-        self.bind("<Return>", lambda event: self.continue_pressed())
-        self.bind("<Escape>", lambda event: self.cancel_pressed())
-
-
-        
 class toplevel_dummy():
     def winfo_exists(self):
         return False
     
-class pxpiDialog(tkSimpleDialog.Dialog):
-        
-    def __init__(self,
-                 parent,
-                 units = "mm",
-                 SVG_Size            =None,
-                 SVG_ViewBox         =None,
-                 SVG_inkscape_version=None):
-
-        self.result = None
-        self.svg_pxpi   = StringVar()
-        self.other      = StringVar()
-        self.svg_width  = StringVar()
-        self.svg_height = StringVar()
-        self.svg_units  = StringVar()
-        self.fixed_size = False
-        self.svg_units.set(units)
-        if units=="mm":
-            self.scale=1.0
-        else:
-            self.scale=1/25.4
-
-        
-        ###################################
-        ##       Set initial pxpi          #
-        ###################################
-        pxpi = 72.0
-        if SVG_inkscape_version != None:
-            if SVG_inkscape_version >=.92:
-                pxpi = 96.0
-            else:
-                pxpi = 90.0
-  
-        self.svg_pxpi.set("%d"%(pxpi))
-        self.other.set("%d"%(pxpi))
-
-        ###################################
-        ##       Set minx/miny            #
-        ###################################
-        if SVG_ViewBox!=None and SVG_ViewBox[0]!=None and SVG_ViewBox[1]!=None:
-            self.minx_pixels = SVG_ViewBox[0]
-            self.miny_pixels = SVG_ViewBox[1]
-        else:
-            self.minx_pixels = 0.0
-            self.miny_pixels = 0.0
-            
-        ###################################
-        ##       Set Initial Size         #
-        ###################################
-        if SVG_Size!=None and SVG_Size[2]!=None and SVG_Size[3]!=None:
-            self.width_pixels = SVG_Size[2]
-            self.height_pixels = SVG_Size[3]
-        elif SVG_ViewBox!=None and SVG_ViewBox[2]!=None and SVG_ViewBox[3]!=None:
-            self.width_pixels = SVG_ViewBox[2]
-            self.height_pixels = SVG_ViewBox[3]
-        else:
-            self.width_pixels  = 500.0 
-            self.height_pixels = 500.0
-        ###################################
-        ##       Set Initial Size         #
-        ###################################
-        if SVG_Size[0]!=None and SVG_Size[1]!=None:
-            width  = SVG_Size[0] 
-            height = SVG_Size[1]
-            self.fixed_size=True
-        else:
-            width  = self.width_pixels/float(self.svg_pxpi.get())*25.4
-            height = self.height_pixels/float(self.svg_pxpi.get())*25.4
-            
-        self.svg_width.set("%f" %(width*self.scale))
-        self.svg_height.set("%f" %(height*self.scale))
-        ###################################
-        tkSimpleDialog.Dialog.__init__(self, parent) 
-
-
-    def body(self, master):
-        self.resizable(0,0)
-        self.title('SVG Import Scale:')
-        self.iconname("SVG Scale")
-        
-        ###########################################################################
-        def Entry_custom_Check():
-            try:
-                value = float(self.other.get())
-                if  value <= 0.0:
-                    return 2 # Value is invalid number
-            except:
-                return 3     # Value not a number
-            return 0         # Value is a valid number
-        def Entry_custom_Callback(varName, index, mode):
-            if Entry_custom_Check() > 0:
-                Entry_Custom_pxpi.configure( bg = 'red' )
-            else:
-                Entry_Custom_pxpi.configure( bg = 'white' )
-                pxpi = float(self.other.get())
-                width  = self.width_pixels/pxpi*25.4
-                height = self.height_pixels/pxpi*25.4
-                if self.fixed_size:
-                    pass
-                else:
-                    Set_Value(width=width*self.scale,height=height*self.scale)
-                self.svg_pxpi.set("custom")
-        ###################################################
-        def Entry_Width_Check():
-            try:
-                value = float(self.svg_width.get())/self.scale
-                if  value <= 0.0:
-                    return 2 # Value is invalid number
-            except:
-                return 3     # Value not a number
-            return 0         # Value is a valid number
-        def Entry_Width_Callback(varName, index, mode):
-            if Entry_Width_Check() > 0:
-                Entry_Custom_Width.configure( bg = 'red' )
-            else:
-                Entry_Custom_Width.configure( bg = 'white' )
-                width = float(self.svg_width.get())/self.scale
-                pxpi = self.width_pixels*25.4/width
-                height = self.height_pixels/pxpi*25.4
-                Set_Value(other=pxpi,height=height*self.scale)
-                self.svg_pxpi.set("custom")
-        ###################################################
-        def Entry_Height_Check():
-            try:
-                value = float(self.svg_height.get())
-                if  value <= 0.0:
-                    return 2 # Value is invalid number
-            except:
-                return 3     # Value not a number
-            return 0         # Value is a valid number
-        def Entry_Height_Callback(varName, index, mode):
-            if Entry_Height_Check() > 0:
-                Entry_Custom_Height.configure( bg = 'red' )
-            else:
-                Entry_Custom_Height.configure( bg = 'white' )
-                height = float(self.svg_height.get())/self.scale
-                pxpi = self.height_pixels*25.4/height
-                width = self.width_pixels/pxpi*25.4
-                Set_Value(other=pxpi,width=width*self.scale)
-                self.svg_pxpi.set("custom")
-        ###################################################       
-        def SVG_pxpi_callback(varName, index, mode):
-            if self.svg_pxpi.get() == "custom":
-                try:
-                    pxpi=float(self.other.get())
-                except:
-                    pass
-            else:
-                pxpi=float(self.svg_pxpi.get())
-                width  = self.width_pixels/pxpi*25.4
-                height = self.height_pixels/pxpi*25.4
-                if self.fixed_size:
-                    Set_Value(other=pxpi)
-                else:
-                    Set_Value(other=pxpi,width=width*self.scale,height=height*self.scale)
-                
-        ###########################################################################
-                    
-        def Set_Value(other=None,width=None,height=None):
-            trace_delete(self.svg_pxpi   ,self.trace_id_svg_pxpi)
-            trace_delete(self.other      ,self.trace_id_pxpi)
-            trace_delete(self.svg_width  ,self.trace_id_width)
-            trace_delete(self.svg_height ,self.trace_id_height)
-            
-            self.update_idletasks()
-            
-            if other != None:
-                self.other.set("%f" %(other))
-            if width != None:
-                self.svg_width.set("%f" %(width))
-            if height != None:
-                self.svg_height.set("%f" %(height))
-            
-            self.trace_id_svg_pxpi = trace_variable(self.svg_pxpi  , SVG_pxpi_callback)
-            self.trace_id_pxpi     = trace_variable(self.other     , Entry_custom_Callback)
-            self.trace_id_width    = trace_variable(self.svg_width , Entry_Width_Callback)
-            self.trace_id_height   = trace_variable(self.svg_height, Entry_Height_Callback)
-            self.update_idletasks()
-            
-        ###########################################################################
-        t0="This dialog opens if the SVG file you are opening\n"
-        t1="does not contain enough information to determine\n"
-        t2="the intended physical size of the design.\n"
-        t3="Select an SVG Import Scale:\n"
-        Title_Text0 = Label(master, text=t0+t1+t2, anchor=W)
-        Title_Text1 = Label(master, text=t3, anchor=W)
-        
-        Radio_SVG_pxpi_96   = Radiobutton(master,text=" 96 units/in", value="96")
-        Label_SVG_pxpi_96   = Label(master,text="(File saved with Inkscape v0.92 or newer)", anchor=W)
-        
-        Radio_SVG_pxpi_90   = Radiobutton(master,text=" 90 units/in", value="90")
-        Label_SVG_pxpi_90   = Label(master,text="(File saved with Inkscape v0.91 or older)", anchor=W)
-        
-        Radio_SVG_pxpi_72   = Radiobutton(master,text=" 72 units/in", value="72")
-        Label_SVG_pxpi_72   = Label(master,text="(File saved with Adobe Illustrator)", anchor=W)
-
-        Radio_Res_Custom = Radiobutton(master,text=" Custom:", value="custom")
-        Bottom_row       = Label(master, text=" ")
-        
-
-        Entry_Custom_pxpi   = Entry(master,width="10")
-        Entry_Custom_pxpi.configure(textvariable=self.other)
-        Label_pxpi_units =  Label(master,text="units/in", anchor=W)
-        self.trace_id_pxpi = trace_variable(self.other, Entry_custom_Callback)
-
-        Label_Width =  Label(master,text="Width", anchor=W)
-        Entry_Custom_Width   = Entry(master,width="10")
-        Entry_Custom_Width.configure(textvariable=self.svg_width)
-        Label_Width_units =  Label(master,textvariable=self.svg_units, anchor=W)
-        self.trace_id_width = trace_variable(self.svg_width, Entry_Width_Callback)
-
-        Label_Height =  Label(master,text="Height", anchor=W)
-        Entry_Custom_Height   = Entry(master,width="10")
-        Entry_Custom_Height.configure(textvariable=self.svg_height)
-        Label_Height_units =  Label(master,textvariable=self.svg_units, anchor=W)
-        self.trace_id_height = trace_variable(self.svg_height, Entry_Height_Callback)
-
-        if self.fixed_size == True:
-             Entry_Custom_Width.configure(state="disabled")
-             Entry_Custom_Height.configure(state="disabled")
-        ###########################################################################
-        rn=0
-        Title_Text0.grid(row=rn,column=0,columnspan=5, sticky=W)
-        
-        rn=rn+1
-        Title_Text1.grid(row=rn,column=0,columnspan=5, sticky=W)
-
-        rn=rn+1
-        Radio_SVG_pxpi_96.grid(    row=rn, sticky=W)
-        Label_SVG_pxpi_96.grid(    row=rn, column=1,columnspan=50, sticky=W)
-
-        rn=rn+1
-        Radio_SVG_pxpi_90.grid(    row=rn, sticky=W)
-        Label_SVG_pxpi_90.grid(    row=rn, column=1,columnspan=50, sticky=W)
-        
-        rn=rn+1
-        Radio_SVG_pxpi_72.grid(    row=rn, column=0, sticky=W)
-        Label_SVG_pxpi_72.grid(    row=rn, column=1,columnspan=50, sticky=W)
-        
-        rn=rn+1
-        Radio_Res_Custom.grid(    row=rn, column=0, sticky=W)
-        Entry_Custom_pxpi.grid(    row=rn, column=1, sticky=E)
-        Label_pxpi_units.grid(     row=rn, column=2, sticky=W)
-        
-        rn=rn+1
-        Label_Width.grid(         row=rn, column=0, sticky=E)
-        Entry_Custom_Width.grid(  row=rn, column=1, sticky=E)
-        Label_Width_units.grid(   row=rn, column=2, sticky=W)
-
-        rn=rn+1
-        Label_Height.grid(        row=rn, column=0, sticky=E)
-        Entry_Custom_Height.grid( row=rn, column=1, sticky=E)
-        Label_Height_units.grid(  row=rn, column=2, sticky=W)
-
-        rn=rn+1
-        Bottom_row.grid(row=rn,columnspan=50)
-
-        Radio_SVG_pxpi_96.configure  (variable=self.svg_pxpi)
-        Radio_SVG_pxpi_90.configure  (variable=self.svg_pxpi)
-        Radio_SVG_pxpi_72.configure  (variable=self.svg_pxpi)
-        Radio_Res_Custom.configure  (variable=self.svg_pxpi)
-        self.trace_id_svg_pxpi = trace_variable(self.svg_pxpi, SVG_pxpi_callback)
-        ###########################################################################
-    
-    def apply(self):
-        width  = float(self.svg_width.get())/self.scale
-        height = float(self.svg_height.get())/self.scale
-        pxpi    = float(self.other.get())
-        viewbox = [self.minx_pixels, self.miny_pixels, width/25.4*pxpi, height/25.4*pxpi]
-        self.result = pxpi,viewbox
-        return 
-        
 ################################################################################
 #                          Startup Application                                 #
 ################################################################################
@@ -6365,12 +5521,7 @@ app.master.iconname("K40")
 app.master.minsize(800,625)
 app.master.geometry("800x625")
 try:
-    try:
-        import tkFont
-        default_font = tkFont.nametofont("TkDefaultFont")
-    except:
-        import tkinter.font
-        default_font = tkinter.font.nametofont("TkDefaultFont")
+    default_font = tkinter.font.nametofont("TkDefaultFont")
 
     default_font.configure(size=9)
     default_font.configure(family='arial')
