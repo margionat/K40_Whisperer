@@ -2138,7 +2138,8 @@ class Application(Frame):
                             self.statusMessage.set("Processing Region %d of %d" % (region_idx + 1, total_regions))
                             self.master.update()
                             region_ecoords, region_len, region_scanlines, region_hcoords, loop = self.process_raster_region(
-                                region_info, him, im_height_mils, Raster_step, cutoff, loop
+                                region_info, him, im_height_mils, Raster_step, cutoff, loop,
+                                region_idx=region_idx, total_regions=total_regions
                             )
                             ecoords.extend(region_ecoords)
                             LENGTH += region_len
@@ -2246,8 +2247,8 @@ class Application(Frame):
     
     def segment_raster_image(self, image_temp, min_region_size=100):
         """
-        Segment raster image into separate regions using PIL dilation and
-        scanline run-length connected components (no numpy/scipy required).
+        Segment raster image into separate regions using a downsampled coarse grid
+        for fast PIL dilation and run-length connected components (no numpy/scipy).
         Returns list of region dicts with 'bbox', 'image', 'pixel_count',
         'center_x', and 'center_y'.
         """
@@ -2256,11 +2257,25 @@ class Application(Frame):
             return []
 
         gray = image_temp if image_temp.mode == 'L' else image_temp.convert('L')
-        gray_bytes = gray.tobytes()
 
-        # Dilate black pixels (< 128) using MinFilter to group nearby components
-        dilation_size = max(3, (int(min(wim, him) * 0.01) // 2) * 2 + 1)
-        dilated = gray.filter(ImageFilter.MinFilter(size=dilation_size))
+        # Downsample to max 400px on the longest side so dilation & CC run in ~15ms
+        max_dim = 400.0
+        scale = min(1.0, max_dim / max(wim, him))
+        sw = max(1, int(round(wim * scale)))
+        sh = max(1, int(round(him * scale)))
+
+        if scale < 1.0:
+            resample_box = getattr(Image, 'BOX', Image.BILINEAR)
+            small = gray.resize((sw, sh), resample_box)
+            thresh = 250
+        else:
+            small = gray
+            thresh = 128
+
+        # Binarize coarse grid (0 = has black pixels, 255 = empty) before dilation
+        small = small.point(lambda p: 0 if p < thresh else 255, 'L')
+        dilation_size = 5 if min(sw, sh) >= 5 else 3
+        dilated = small.filter(ImageFilter.MinFilter(size=dilation_size))
         dil_bytes = dilated.tobytes()
 
         # Extract horizontal black runs per row and connect overlapping runs via Union-Find
@@ -2277,18 +2292,18 @@ class Application(Frame):
             if ra != rb:
                 parent[rb] = ra
 
-        prev_runs = []  # list of (x0, x1, run_id)
-        all_runs = []   # list of (y, x0, x1, run_id)
+        prev_runs = []
+        all_runs = []
 
-        for y in range(him):
-            row_off = y * wim
+        for y in range(sh):
+            row_off = y * sw
             cur_runs = []
             x = 0
-            while x < wim:
+            while x < sw:
                 if dil_bytes[row_off + x] < 128:
                     x0 = x
                     x += 1
-                    while x < wim and dil_bytes[row_off + x] < 128:
+                    while x < sw and dil_bytes[row_off + x] < 128:
                         x += 1
                     x1 = x - 1
                     rid = len(parent)
@@ -2298,7 +2313,6 @@ class Application(Frame):
                 else:
                     x += 1
 
-            # Connect cur_runs with overlapping prev_runs (two-pointer sweep)
             pi = 0
             plen = len(prev_runs)
             for cx0, cx1, crid in cur_runs:
@@ -2311,7 +2325,7 @@ class Application(Frame):
 
             prev_runs = cur_runs
 
-        # Group runs by connected component root
+        # Group coarse runs by connected component root
         comp_runs = {}
         comp_bbox = {}
         for y, x0, x1, rid in all_runs:
@@ -2327,26 +2341,50 @@ class Application(Frame):
                 if y  > bb[3]: bb[3] = y
             comp_runs[root].append((y, x0, x1))
 
-        regions = []
+        # Build candidate full-resolution bounding boxes
+        sx = sw / float(wim)
+        sy = sh / float(him)
+        candidates = []
         for root, runs in comp_runs.items():
-            min_x, min_y, max_x, max_y = comp_bbox[root]
+            smin_x, smin_y, smax_x, smax_y = comp_bbox[root]
+            min_x = max(0, int(floor(smin_x / sx)))
+            min_y = max(0, int(floor(smin_y / sy)))
+            max_x = min(wim - 1, int(ceil((smax_x + 1) / sx)) - 1)
+            max_y = min(him - 1, int(ceil((smax_y + 1) / sy)) - 1)
+            if max_x >= min_x and max_y >= min_y:
+                candidates.append((root, (smin_x, smin_y, smax_x, smax_y), (min_x, min_y, max_x, max_y)))
+
+        def bboxes_overlap(a, b):
+            return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
+
+        regions = []
+        for idx, (root, sbbox, bbox) in enumerate(candidates):
+            min_x, min_y, max_x, max_y = bbox
             rw = max_x - min_x + 1
             rh = max_y - min_y + 1
-            buf = bytearray([255] * (rw * rh))
-            pixel_count = 0
+            region_img = gray.crop((min_x, min_y, max_x + 1, max_y + 1))
 
-            for y, x0, x1 in runs:
-                src_off = y * wim
-                dst_off = (y - min_y) * rw - min_x
-                for x in range(x0, x1 + 1):
-                    if gray_bytes[src_off + x] < 128:
-                        buf[dst_off + x] = 0
-                        pixel_count += 1
+            # Only build a component mask if another region's bbox overlaps this one
+            has_overlap = any(i != idx and bboxes_overlap(bbox, candidates[i][2]) for i in range(len(candidates)))
+            if has_overlap:
+                smin_x, smin_y, smax_x, smax_y = sbbox
+                srw = smax_x - smin_x + 1
+                srh = smax_y - smin_y + 1
+                mbuf = bytearray([255] * (srw * srh))
+                for cy, cx0, cx1 in comp_runs[root]:
+                    off = (cy - smin_y) * srw - smin_x
+                    for cx in range(cx0, cx1 + 1):
+                        mbuf[off + cx] = 0
+                small_mask = Image.frombytes('L', (srw, srh), bytes(mbuf))
+                full_mask = small_mask.resize((rw, rh), Image.NEAREST)
+                white_bg = Image.new('L', (rw, rh), 255)
+                # Keep region_img pixels where full_mask == 0 (black), white elsewhere
+                region_img = Image.composite(white_bg, region_img, full_mask)
 
+            pixel_count = sum(region_img.histogram()[:128])
             if pixel_count >= min_region_size:
-                region_img = Image.frombytes('L', (rw, rh), bytes(buf))
                 regions.append({
-                    'bbox': (min_x, min_y, max_x, max_y),
+                    'bbox': bbox,
                     'image': region_img,
                     'pixel_count': pixel_count,
                     'center_x': (min_x + max_x) / 2.0,
@@ -2355,7 +2393,8 @@ class Application(Frame):
 
         return regions
 
-    def process_raster_region(self, region_info, full_height, im_height_mils, Raster_step, cutoff, loop):
+    def process_raster_region(self, region_info, full_height, im_height_mils, Raster_step, cutoff, loop,
+                              region_idx=0, total_regions=1):
         """
         Process a single segmented raster region and return
         (ecoords, length, n_scanlines, hcoords, updated_loop).
@@ -2375,6 +2414,7 @@ class Application(Frame):
 
         my_hull = hull2D()
         x_offset = min_x / self.input_dpi
+        timestamp = 0
 
         for i_step in range(0, im_height_mils, Raster_step):
             full_i = floor(i_step * self.input_dpi / 1000.0)
@@ -2383,6 +2423,16 @@ class Application(Frame):
             i = full_i - min_y
             if i >= region_height:
                 break
+
+            stamp = int(3 * time())
+            if stamp != timestamp:
+                timestamp = stamp
+                self.statusMessage.set("Processing Region %d/%d: %.1f %%" % (
+                    region_idx + 1, total_regions, (100.0 * i) / region_height
+                ))
+                self.master.update()
+            if self.stop[0] == True:
+                raise Exception("Action stopped by User.")
 
             line = []
             cnt = 1
