@@ -4615,30 +4615,30 @@ class Application(Frame):
                 x_power_L=235
 
                 Yloc=10
-                self.Initialize_Button.place (x=0, y=Yloc, width=280, height=40)
-                Yloc=Yloc+45
+                self.Initialize_Button.place (x=0, y=Yloc, width=280, height=32)
+                Yloc=Yloc+36
 
-                self.Open_Button.place (x=0, y=Yloc, width=140, height=45)
-                self.Reload_Button.place(x=140, y=Yloc, width=140, height=45)                
+                self.Open_Button.place (x=0, y=Yloc, width=140, height=36)
+                self.Reload_Button.place(x=140, y=Yloc, width=140, height=36)                
                 if h>=self.pi_mode_height:
-                    Yloc=Yloc+50
+                    Yloc=Yloc+40
                     self.separator1.place_forget()
                     self.Label_Position_Control.place_forget()
 
-                    self.Home_Button.place (x=0, y=Yloc, width=140, height=40)
-                    self.UnLock_Button.place(x=140, y=Yloc, width=140, height=40)
+                    self.Home_Button.place (x=0, y=Yloc, width=140, height=32)
+                    self.UnLock_Button.place(x=140, y=Yloc, width=140, height=32)
 
-                    Yloc=Yloc+45
-                    self.Label_Step.place(x=10, y=Yloc, width=80, height=40)
+                    Yloc=Yloc+36
+                    self.Label_Step.place(x=10, y=Yloc, width=80, height=32)
                     self.Label_Step_u.place_forget()
-                    self.Step_Button_Minus.place(x=100, y=Yloc, width=40, height=40)
-                    self.Entry_Step.place(x=140, y=Yloc, width=100, height=40)
-                    self.Step_Button_Plus.place(x=240, y=Yloc, width=40, height=40)
+                    self.Step_Button_Minus.place(x=100, y=Yloc, width=40, height=32)
+                    self.Entry_Step.place(x=140, y=Yloc, width=100, height=32)
+                    self.Step_Button_Plus.place(x=240, y=Yloc, width=40, height=32)
 
                     ###########################################################################
-                    Yloc=Yloc+45
-                    bsz=40
-                    xoffst=67
+                    Yloc=Yloc+36
+                    bsz=32
+                    xoffst=112
                     
                     self.Up_Button_100.place (x=xoffst+12+bsz - bsz*2, y=Yloc, width=bsz*5, height=bsz)
                     self.UL_Button.place     (x=xoffst+12-bsz*2,       y=Yloc, width=bsz,   height=bsz)
@@ -4674,19 +4674,19 @@ class Application(Frame):
 
                     Yloc=Yloc+bsz
                     ###########################################################################
-                    Yloc=Yloc+5
-                    self.Frame_Button.place(x=0, y=Yloc, width=280, height=40)
-                    Yloc=Yloc+45
+                    Yloc=Yloc+4
+                    self.Frame_Button.place(x=0, y=Yloc, width=280, height=32)
+                    Yloc=Yloc+36
                     ###########################################################################
                     self.Label_GoToX.place_forget()
                     self.Label_GoToY.place_forget()
-                    self.GoTo_Button.place (x=0, y=Yloc, width=120, height=40)
-                    self.Entry_GoToX.place(x=125, y=Yloc, width=75, height=40)
-                    self.Entry_GoToY.place(x=205, y=Yloc, width=75, height=40)
+                    self.GoTo_Button.place (x=0, y=Yloc, width=120, height=32)
+                    self.Entry_GoToX.place(x=125, y=Yloc, width=75, height=32)
+                    self.Entry_GoToY.place(x=205, y=Yloc, width=75, height=32)
                     ###########################################################################
-                    Yloc = Yloc + 45
+                    Yloc = Yloc + 36
                     if self._dxf_layer_order:
-                        frame_h = min(len(self._dxf_layer_order) * 22 + 30, 180)
+                        frame_h = min(len(self._dxf_layer_order) * 22 + 30, 150)
                         self.layers_panel_frame.place(x=6, y=Yloc, width=268, height=frame_h)
                     else:
                         self.layers_panel_frame.place_forget()
@@ -4695,12 +4695,12 @@ class Application(Frame):
                     self.separator1.place_forget()
                     self.Label_Position_Control.place_forget()
                     ##    
-                    Yloc=Yloc+50
+                    Yloc=Yloc+40
                     self.separator1.place(x=x_label_L, y=Yloc,width=260, height=2)
                     Yloc=Yloc+6
-                    self.Home_Button.place (x=0, y=Yloc, width=140, height=30)
-                    self.UnLock_Button.place(x=140, y=Yloc, width=140, height=30)
-                    Yloc = Yloc + 34
+                    self.Home_Button.place (x=0, y=Yloc, width=140, height=28)
+                    self.UnLock_Button.place(x=140, y=Yloc, width=140, height=28)
+                    Yloc = Yloc + 32
                     if self._dxf_layer_order:
                         frame_h = min(len(self._dxf_layer_order) * 22 + 30, 180)
                         self.layers_panel_frame.place(x=6, y=Yloc, width=268, height=frame_h)
@@ -4738,15 +4738,15 @@ class Application(Frame):
                     ###########################################################################
 
                 #From Bottom up
-                BUinit = self.h-70
+                BUinit = self.h-58
                 Yloc = BUinit
-                self.Stop_Button.place (x=0, y=Yloc, width=280, height=40)
+                self.Stop_Button.place (x=0, y=Yloc, width=280, height=32)
                 
                 self.Stop_Button.configure(bg='light coral')
-                Yloc = Yloc - 28
-                self.Simulate_Button.place(x=0, y=Yloc, width=280, height=25)
-                Yloc = Yloc - 22
-                self.Sim_Speed_Scale.place(x=0, y=Yloc, width=280, height=20)
+                Yloc = Yloc - 24
+                self.Simulate_Button.place(x=0, y=Yloc, width=280, height=22)
+                Yloc = Yloc - 20
+                self.Sim_Speed_Scale.place(x=0, y=Yloc, width=280, height=18)
 
                 wadv       = 220
                 wadv_use   = wadv-20
@@ -4760,51 +4760,51 @@ class Application(Frame):
                     self.Reng_Veng_Button.place_forget()
                     self.Veng_Vcut_Button.place_forget()
 
-                    Yloc=Yloc-42
-                    self.Vcut_Button.place(x=0, y=Yloc, width=140, height=40)
+                    Yloc=Yloc-34
+                    self.Vcut_Button.place(x=0, y=Yloc, width=140, height=32)
                     if (self.display_power):
-                        self.Vcut_Button_Minus.place(x=140, y=Yloc, width=25, height=40)
-                        self.Entry_Vcut_feed.place  (x=165, y=Yloc, width=45, height=40)
-                        self.Vcut_Button_Plus.place (x=210, y=Yloc, width=25, height=40)
-                        self.Entry_Vcut_power.place (x=235, y=Yloc, width=45, height=40)
+                        self.Vcut_Button_Minus.place(x=140, y=Yloc, width=25, height=32)
+                        self.Entry_Vcut_feed.place  (x=165, y=Yloc, width=45, height=32)
+                        self.Vcut_Button_Plus.place (x=210, y=Yloc, width=25, height=32)
+                        self.Entry_Vcut_power.place (x=235, y=Yloc, width=45, height=32)
                         self.Label_Vcut_feed_u.place_forget()
                     else:
                         self.Entry_Vcut_power.place_forget()
-                        self.Vcut_Button_Minus.place(x=140, y=Yloc, width=40, height=40)
-                        self.Entry_Vcut_feed.place  (x=180, y=Yloc, width=60, height=40)
-                        self.Vcut_Button_Plus.place (x=240, y=Yloc, width=40, height=40)
+                        self.Vcut_Button_Minus.place(x=140, y=Yloc, width=40, height=32)
+                        self.Entry_Vcut_feed.place  (x=180, y=Yloc, width=60, height=32)
+                        self.Vcut_Button_Plus.place (x=240, y=Yloc, width=40, height=32)
                         self.Label_Vcut_feed_u.place_forget()
                     Y_Vcut=Yloc
 
-                    Yloc=Yloc-40
-                    self.Veng_Button.place(x=0, y=Yloc, width=140, height=40)
+                    Yloc=Yloc-32
+                    self.Veng_Button.place(x=0, y=Yloc, width=140, height=32)
                     if (self.display_power):
-                        self.Veng_Button_Minus.place(x=140, y=Yloc, width=25, height=40)
-                        self.Entry_Veng_feed.place  (x=165, y=Yloc, width=45, height=40)
-                        self.Veng_Button_Plus.place (x=210, y=Yloc, width=25, height=40)
-                        self.Entry_Veng_power.place (x=235, y=Yloc, width=45, height=40)
+                        self.Veng_Button_Minus.place(x=140, y=Yloc, width=25, height=32)
+                        self.Entry_Veng_feed.place  (x=165, y=Yloc, width=45, height=32)
+                        self.Veng_Button_Plus.place (x=210, y=Yloc, width=25, height=32)
+                        self.Entry_Veng_power.place (x=235, y=Yloc, width=45, height=32)
                         self.Label_Veng_feed_u.place_forget()
                     else:
                         self.Entry_Veng_power.place_forget()
-                        self.Veng_Button_Minus.place(x=140, y=Yloc, width=40, height=40)
-                        self.Entry_Veng_feed.place  (x=180, y=Yloc, width=60, height=40)
-                        self.Veng_Button_Plus.place (x=240, y=Yloc, width=40, height=40)
+                        self.Veng_Button_Minus.place(x=140, y=Yloc, width=40, height=32)
+                        self.Entry_Veng_feed.place  (x=180, y=Yloc, width=60, height=32)
+                        self.Veng_Button_Plus.place (x=240, y=Yloc, width=40, height=32)
                         self.Label_Veng_feed_u.place_forget()
                     Y_Veng=Yloc
                     
-                    Yloc=Yloc-40
-                    self.Reng_Button.place(x=0, y=Yloc, width=140, height=40)
+                    Yloc=Yloc-32
+                    self.Reng_Button.place(x=0, y=Yloc, width=140, height=32)
                     if (self.display_power):
-                        self.Reng_Button_Minus.place(x=140, y=Yloc, width=25, height=40)
-                        self.Entry_Reng_feed.place  (x=165, y=Yloc, width=45, height=40)
-                        self.Reng_Button_Plus.place (x=210, y=Yloc, width=25, height=40)
-                        self.Entry_Reng_power.place (x=235, y=Yloc, width=45, height=40)
+                        self.Reng_Button_Minus.place(x=140, y=Yloc, width=25, height=32)
+                        self.Entry_Reng_feed.place  (x=165, y=Yloc, width=45, height=32)
+                        self.Reng_Button_Plus.place (x=210, y=Yloc, width=25, height=32)
+                        self.Entry_Reng_power.place (x=235, y=Yloc, width=45, height=32)
                         self.Label_Reng_feed_u.place_forget()
                     else:
                         self.Entry_Reng_power.place_forget()
-                        self.Reng_Button_Minus.place(x=140, y=Yloc, width=40, height=40)
-                        self.Entry_Reng_feed.place  (x=180, y=Yloc, width=60, height=40)
-                        self.Reng_Button_Plus.place (x=240, y=Yloc, width=40, height=40)
+                        self.Reng_Button_Minus.place(x=140, y=Yloc, width=40, height=32)
+                        self.Entry_Reng_feed.place  (x=180, y=Yloc, width=60, height=32)
+                        self.Reng_Button_Plus.place (x=240, y=Yloc, width=40, height=32)
                         self.Label_Reng_feed_u.place_forget()
 
                     Y_Reng=Yloc
@@ -4818,30 +4818,30 @@ class Application(Frame):
                             
                         if self.comb_engrave.get():
                             if self.comb_vector.get():
-                                self.Reng_Veng_Vcut_Button.place(x=0, y=Y_Reng, width=140, height=120)
+                                self.Reng_Veng_Vcut_Button.place(x=0, y=Y_Reng, width=140, height=96)
                             else:
-                                self.Reng_Veng_Button.place(x=0, y=Y_Reng, width=140, height=80)
+                                self.Reng_Veng_Button.place(x=0, y=Y_Reng, width=140, height=64)
                         elif self.comb_vector.get():
-                            self.Veng_Vcut_Button.place(x=0, y=Y_Veng, width=140, height=80)
+                            self.Veng_Vcut_Button.place(x=0, y=Y_Veng, width=140, height=64)
 
                     
                     if (self.display_power and h>=self.pi_mode_height):
-                        Yloc=Yloc-35
-                        self.Label_feed_u.place(x=165, y=Yloc, width=45, height=33)
-                        self.Label_power_u.place(x=235, y=Yloc, width=45, height=33)
+                        Yloc=Yloc-32
+                        self.Label_feed_u.place(x=165, y=Yloc, width=45, height=30)
+                        self.Label_power_u.place(x=235, y=Yloc, width=45, height=30)
                     else:
                         self.Label_feed_u.place_forget()
                         self.Label_power_u.place_forget()
 
                     if (self.display_test and h>=self.pi_mode_height):
-                        Yloc=Yloc-35
-                        self.Test_Button.place  (x=0, y=Yloc, width=140, height=32)
-                        self.Entry_Test_power.place(x=235, y=Yloc, width=45, height=32)
-                        self.Entry_Test_time.place (x=165, y=Yloc, width=45, height=32)
+                        Yloc=Yloc-32
+                        self.Test_Button.place  (x=0, y=Yloc, width=140, height=30)
+                        self.Entry_Test_power.place(x=235, y=Yloc, width=45, height=30)
+                        self.Entry_Test_time.place (x=165, y=Yloc, width=45, height=30)
                         
-                        Yloc=Yloc-35
-                        self.Label_time_u.place(x=165, y=Yloc, width=45, height=33)
-                        self.Label_power2_u.place(x=235, y=Yloc, width=45, height=33)
+                        Yloc=Yloc-32
+                        self.Label_time_u.place(x=165, y=Yloc, width=45, height=30)
+                        self.Label_power2_u.place(x=235, y=Yloc, width=45, height=30)
                     else:
                         self.Test_Button.place_forget()
                         self.Entry_Test_time.place_forget()
@@ -4885,8 +4885,8 @@ class Application(Frame):
                     self.Label_feed_u.place_forget()
                     self.Label_power_u.place_forget()
                     
-                    Yloc=Yloc-42
-                    self.Grun_Button.place  (x=0, y=Yloc, width=280, height=40)
+                    Yloc=Yloc-34
+                    self.Grun_Button.place  (x=0, y=Yloc, width=280, height=32)
                     if (self.display_power):
                         Yloc=Yloc-35
                         self.Entry_Gcode_power.place(x=235, y=Yloc, width=45, height=32)
@@ -4964,7 +4964,7 @@ class Application(Frame):
                         self.Checkbutton_Rotary_Enable_adv.place_forget()
 
                     adv_Yloc = BUinit
-                    self.Hide_Adv_Button.place (x=Xadvanced-5, y=adv_Yloc, width=wadv_use+10, height=40)
+                    self.Hide_Adv_Button.place (x=Xadvanced-5, y=adv_Yloc, width=wadv_use+10, height=32)
 
                     if self.RengData.image != None:
                         self.Label_inputCSYS_adv.configure(state="disabled")
@@ -4973,20 +4973,20 @@ class Application(Frame):
                         self.Label_inputCSYS_adv.configure(state="normal")
                         
                     if self.GcodeData.ecoords == []:
-                        self.Label_Vcut_passes.place(x=Xadvanced, y=Y_Vcut, width=75, height=40)
-                        self.Vcut_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Vcut, width=40, height=40)
-                        self.Entry_Vcut_passes.place(x=Xadvanced+120, y=Y_Vcut, width=45, height=40)
-                        self.Vcut_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Vcut, width=40, height=40)
+                        self.Label_Vcut_passes.place(x=Xadvanced, y=Y_Vcut, width=75, height=32)
+                        self.Vcut_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Vcut, width=40, height=32)
+                        self.Entry_Vcut_passes.place(x=Xadvanced+120, y=Y_Vcut, width=45, height=32)
+                        self.Vcut_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Vcut, width=40, height=32)
 
-                        self.Label_Veng_passes.place(x=Xadvanced, y=Y_Veng, width=75, height=40)
-                        self.Veng_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Veng, width=40, height=40)
-                        self.Entry_Veng_passes.place(x=Xadvanced+120, y=Y_Veng, width=45, height=40)
-                        self.Veng_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Veng, width=40, height=40)
+                        self.Label_Veng_passes.place(x=Xadvanced, y=Y_Veng, width=75, height=32)
+                        self.Veng_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Veng, width=40, height=32)
+                        self.Entry_Veng_passes.place(x=Xadvanced+120, y=Y_Veng, width=45, height=32)
+                        self.Veng_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Veng, width=40, height=32)
 
-                        self.Label_Reng_passes.place(x=Xadvanced, y=Y_Reng, width=75, height=40)
-                        self.Reng_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Reng, width=40, height=40)
-                        self.Entry_Reng_passes.place(x=Xadvanced+120, y=Y_Reng, width=45, height=40)
-                        self.Reng_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Reng, width=40, height=40)
+                        self.Label_Reng_passes.place(x=Xadvanced, y=Y_Reng, width=75, height=32)
+                        self.Reng_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Reng, width=40, height=32)
+                        self.Entry_Reng_passes.place(x=Xadvanced+120, y=Y_Reng, width=45, height=32)
+                        self.Reng_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Reng, width=40, height=32)
                         self.Label_Gcde_passes.place_forget()
                         self.Entry_Gcde_passes.place_forget()
                         adv_Yloc = Y_Reng
