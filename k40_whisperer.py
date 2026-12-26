@@ -330,6 +330,7 @@ class Application(Frame):
 
         self.comb_engrave = BooleanVar()
         self.comb_vector  = BooleanVar()
+        self.segment_raster = BooleanVar()
         self.zoom2image   = BooleanVar()
 
         self.trace_w_laser  = BooleanVar()
@@ -446,6 +447,7 @@ class Application(Frame):
 
         self.comb_engrave.set(0)
         self.comb_vector.set(0)
+        self.segment_raster.set(1)
         self.zoom2image.set(0)
 
 
@@ -689,6 +691,7 @@ class Application(Frame):
 
         header.append('(k40_whisperer_set comb_engrave  %s )'  %( int(self.comb_engrave.get())  ))
         header.append('(k40_whisperer_set comb_vector   %s )'  %( int(self.comb_vector.get())   ))
+        header.append('(k40_whisperer_set segment_raster %s )' %( int(self.segment_raster.get()) ))
         header.append('(k40_whisperer_set zoom2image    %s )'  %( int(self.zoom2image.get())    ))
         header.append('(k40_whisperer_set rotary        %s )'  %( int(self.rotary.get())        ))
         header.append('(k40_whisperer_set reduced_mem   %s )'  %( int(self.reduced_mem.get())   ))
@@ -2080,9 +2083,6 @@ class Application(Frame):
                     image_name = os.path.expanduser("~")+"/IMAGE.png"
                     image_temp.save(image_name,"PNG")
 
-                Reng_np = image_temp.load()
-                wim,him = image_temp.size
-                del image_temp
                 #######################################
                 x=0
                 y=0
@@ -2094,65 +2094,93 @@ class Application(Frame):
                 bignumber = 9999999;
                 Raster_step = int(self.get_raster_step_1000in())
                 timestamp=0
+                wim,him = image_temp.size
                 im_height_mils = int(him/self.input_dpi*1000.0)
-                for i_step in range(0,im_height_mils,Raster_step):
-                    i=floor(i_step*self.input_dpi/1000.0)
-                    #print(i_step,i)
-                    stamp=int(3*time()) #update every 1/3 of a second
-                    if (stamp != timestamp):
-                        timestamp=stamp #interlock
-                        self.statusMessage.set("Creating Scan Lines: %.1f %%" %( (100.0*i)/him ) )
-                        self.master.update()
-                    if self.stop[0]==True:
-                        raise Exception("Action stopped by User.")
-                    line = []
-                    cnt=1
-                    LEFT  = bignumber;
-                    RIGHT =-bignumber;
-                    for j in range(1,wim):
-                        if (Reng_np[j,i] == Reng_np[j-1,i]):
-                            cnt = cnt+1
-                        else:
-                            if Reng_np[j-1,i]:
-                                laser = "U"
+
+                if self.segment_raster.get():
+                    self.statusMessage.set("Segmenting Raster Image...")
+                    self.master.update()
+                    regions = self.segment_raster_image(image_temp, min_region_size=100)
+                    del image_temp
+
+                    if regions:
+                        regions.sort(key=lambda r: (r['center_x'], r['center_y']))
+                        total_regions = len(regions)
+                        for region_idx, region_info in enumerate(regions):
+                            if self.stop[0] == True:
+                                raise Exception("Action stopped by User.")
+                            self.statusMessage.set("Processing Region %d of %d" % (region_idx + 1, total_regions))
+                            self.master.update()
+                            region_ecoords, region_len, region_scanlines, region_hcoords, loop = self.process_raster_region(
+                                region_info, him, im_height_mils, Raster_step, cutoff, loop
+                            )
+                            ecoords.extend(region_ecoords)
+                            LENGTH += region_len
+                            n_scanlines += region_scanlines
+                            if region_hcoords:
+                                hcoords.extend(region_hcoords)
+                                hcoords = my_hull.convexHullecoords(hcoords)
+                else:
+                    Reng_np = image_temp.load()
+                    del image_temp
+                    for i_step in range(0,im_height_mils,Raster_step):
+                        i=floor(i_step*self.input_dpi/1000.0)
+                        #print(i_step,i)
+                        stamp=int(3*time()) #update every 1/3 of a second
+                        if (stamp != timestamp):
+                            timestamp=stamp #interlock
+                            self.statusMessage.set("Creating Scan Lines: %.1f %%" %( (100.0*i)/him ) )
+                            self.master.update()
+                        if self.stop[0]==True:
+                            raise Exception("Action stopped by User.")
+                        line = []
+                        cnt=1
+                        LEFT  = bignumber;
+                        RIGHT =-bignumber;
+                        for j in range(1,wim):
+                            if (Reng_np[j,i] == Reng_np[j-1,i]):
+                                cnt = cnt+1
                             else:
-                                laser = "D"
-                                LEFT  = min(j-cnt,LEFT)
-                                RIGHT = max(j,RIGHT)
-                                
-                            line.append((cnt,laser))
-                            cnt=1
-                    if Reng_np[j-1,i] > cutoff:
-                        laser = "U"
-                    else:
-                        laser = "D"
-                        LEFT  = min(j-cnt,LEFT)
-                        RIGHT = max(j,RIGHT)
+                                if Reng_np[j-1,i]:
+                                    laser = "U"
+                                else:
+                                    laser = "D"
+                                    LEFT  = min(j-cnt,LEFT)
+                                    RIGHT = max(j,RIGHT)
+                                    
+                                line.append((cnt,laser))
+                                cnt=1
+                        if Reng_np[j-1,i] > cutoff:
+                            laser = "U"
+                        else:
+                            laser = "D"
+                            LEFT  = min(j-cnt,LEFT)
+                            RIGHT = max(j,RIGHT)
+                            
+                        line.append((cnt,laser))
+                        if LEFT != bignumber and RIGHT != -bignumber:
+                            LENGTH = LENGTH + (RIGHT - LEFT)/self.input_dpi
+                            n_scanlines = n_scanlines + 1
                         
-                    line.append((cnt,laser))
-                    if LEFT != bignumber and RIGHT != -bignumber:
-                        LENGTH = LENGTH + (RIGHT - LEFT)/self.input_dpi
-                        n_scanlines = n_scanlines + 1
-                    
-                    y=(im_height_mils-i_step)/1000.0
-                    x=0
-                    if LEFT != bignumber:
-                        hcoords.append([LEFT/self.input_dpi,y])
-                    if RIGHT != -bignumber:
-                        hcoords.append([RIGHT/self.input_dpi,y])
-                    if hcoords!=[]:
-                        hcoords = my_hull.convexHullecoords(hcoords)
-                        
-                    rng = list(range(0,len(line),1))
-                        
-                    for i in rng:
-                        seg = line[i]
-                        delta = seg[0]/self.input_dpi
-                        if seg[1]=="D":
-                            loop=loop+1
-                            ecoords.append([x      ,y,loop])
-                            ecoords.append([x+delta,y,loop])
-                        x = x + delta
+                        y=(im_height_mils-i_step)/1000.0
+                        x=0
+                        if LEFT != bignumber:
+                            hcoords.append([LEFT/self.input_dpi,y])
+                        if RIGHT != -bignumber:
+                            hcoords.append([RIGHT/self.input_dpi,y])
+                        if hcoords!=[]:
+                            hcoords = my_hull.convexHullecoords(hcoords)
+                            
+                        rng = list(range(0,len(line),1))
+                            
+                        for i in rng:
+                            seg = line[i]
+                            delta = seg[0]/self.input_dpi
+                            if seg[1]=="D":
+                                loop=loop+1
+                                ecoords.append([x      ,y,loop])
+                                ecoords.append([x+delta,y,loop])
+                            x = x + delta
                 self.RengData.set_ecoords(ecoords,data_sorted=True)
                 self.RengData.len=LENGTH
                 self.RengData.n_scanlines = n_scanlines
@@ -2190,6 +2218,194 @@ class Application(Frame):
                 im_rotated_np[i,wim-j] = image_in_np[j,i]
         return im_rotated
     
+    def segment_raster_image(self, image_temp, min_region_size=100):
+        """
+        Segment raster image into separate regions using PIL dilation and
+        scanline run-length connected components (no numpy/scipy required).
+        Returns list of region dicts with 'bbox', 'image', 'pixel_count',
+        'center_x', and 'center_y'.
+        """
+        wim, him = image_temp.size
+        if wim == 0 or him == 0:
+            return []
+
+        gray = image_temp if image_temp.mode == 'L' else image_temp.convert('L')
+        gray_bytes = gray.tobytes()
+
+        # Dilate black pixels (< 128) using MinFilter to group nearby components
+        dilation_size = max(3, (int(min(wim, him) * 0.01) // 2) * 2 + 1)
+        dilated = gray.filter(ImageFilter.MinFilter(size=dilation_size))
+        dil_bytes = dilated.tobytes()
+
+        # Extract horizontal black runs per row and connect overlapping runs via Union-Find
+        parent = []
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        def union(a, b):
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[rb] = ra
+
+        prev_runs = []  # list of (x0, x1, run_id)
+        all_runs = []   # list of (y, x0, x1, run_id)
+
+        for y in range(him):
+            row_off = y * wim
+            cur_runs = []
+            x = 0
+            while x < wim:
+                if dil_bytes[row_off + x] < 128:
+                    x0 = x
+                    x += 1
+                    while x < wim and dil_bytes[row_off + x] < 128:
+                        x += 1
+                    x1 = x - 1
+                    rid = len(parent)
+                    parent.append(rid)
+                    cur_runs.append((x0, x1, rid))
+                    all_runs.append((y, x0, x1, rid))
+                else:
+                    x += 1
+
+            # Connect cur_runs with overlapping prev_runs (two-pointer sweep)
+            pi = 0
+            plen = len(prev_runs)
+            for cx0, cx1, crid in cur_runs:
+                while pi < plen and prev_runs[pi][1] < cx0:
+                    pi += 1
+                pj = pi
+                while pj < plen and prev_runs[pj][0] <= cx1:
+                    union(crid, prev_runs[pj][2])
+                    pj += 1
+
+            prev_runs = cur_runs
+
+        # Group runs by connected component root
+        comp_runs = {}
+        comp_bbox = {}
+        for y, x0, x1, rid in all_runs:
+            root = find(rid)
+            if root not in comp_runs:
+                comp_runs[root] = []
+                comp_bbox[root] = [x0, y, x1, y]
+            else:
+                bb = comp_bbox[root]
+                if x0 < bb[0]: bb[0] = x0
+                if y  < bb[1]: bb[1] = y
+                if x1 > bb[2]: bb[2] = x1
+                if y  > bb[3]: bb[3] = y
+            comp_runs[root].append((y, x0, x1))
+
+        regions = []
+        for root, runs in comp_runs.items():
+            min_x, min_y, max_x, max_y = comp_bbox[root]
+            rw = max_x - min_x + 1
+            rh = max_y - min_y + 1
+            buf = bytearray([255] * (rw * rh))
+            pixel_count = 0
+
+            for y, x0, x1 in runs:
+                src_off = y * wim
+                dst_off = (y - min_y) * rw - min_x
+                for x in range(x0, x1 + 1):
+                    if gray_bytes[src_off + x] < 128:
+                        buf[dst_off + x] = 0
+                        pixel_count += 1
+
+            if pixel_count >= min_region_size:
+                region_img = Image.frombytes('L', (rw, rh), bytes(buf))
+                regions.append({
+                    'bbox': (min_x, min_y, max_x, max_y),
+                    'image': region_img,
+                    'pixel_count': pixel_count,
+                    'center_x': (min_x + max_x) / 2.0,
+                    'center_y': (min_y + max_y) / 2.0
+                })
+
+        return regions
+
+    def process_raster_region(self, region_info, full_height, im_height_mils, Raster_step, cutoff, loop):
+        """
+        Process a single segmented raster region and return
+        (ecoords, length, n_scanlines, hcoords, updated_loop).
+        """
+        ecoords = []
+        hcoords = []
+        LENGTH = 0.0
+        n_scanlines = 0
+        bignumber = 9999999
+
+        min_x, min_y, max_x, max_y = region_info['bbox']
+        region_img = region_info['image']
+        Reng_np = region_img.load()
+        region_width, region_height = region_img.size
+        if region_width == 0 or region_height == 0:
+            return ecoords, LENGTH, n_scanlines, hcoords, loop
+
+        my_hull = hull2D()
+        x_offset = min_x / self.input_dpi
+
+        for i_step in range(0, im_height_mils, Raster_step):
+            full_i = floor(i_step * self.input_dpi / 1000.0)
+            if full_i < min_y:
+                continue
+            i = full_i - min_y
+            if i >= region_height:
+                break
+
+            line = []
+            cnt = 1
+            LEFT = bignumber
+            RIGHT = -bignumber
+
+            for j in range(1, region_width):
+                if (Reng_np[j, i] > cutoff) == (Reng_np[j - 1, i] > cutoff):
+                    cnt += 1
+                else:
+                    if Reng_np[j - 1, i] > cutoff:
+                        laser = "U"
+                    else:
+                        laser = "D"
+                        LEFT = min(j - cnt, LEFT)
+                        RIGHT = max(j, RIGHT)
+                    line.append((cnt, laser))
+                    cnt = 1
+
+            if Reng_np[region_width - 1, i] > cutoff:
+                laser = "U"
+            else:
+                laser = "D"
+                LEFT = min(region_width - cnt, LEFT)
+                RIGHT = max(region_width, RIGHT)
+            line.append((cnt, laser))
+
+            if LEFT == bignumber or RIGHT == -bignumber:
+                continue
+
+            LENGTH += (RIGHT - LEFT) / self.input_dpi
+            n_scanlines += 1
+
+            y = (im_height_mils - i_step) / 1000.0
+            hcoords.append([x_offset + LEFT / self.input_dpi, y])
+            hcoords.append([x_offset + RIGHT / self.input_dpi, y])
+            hcoords = my_hull.convexHullecoords(hcoords)
+
+            x = x_offset
+            for seg in line:
+                delta = seg[0] / self.input_dpi
+                if seg[1] == "D":
+                    loop += 1
+                    ecoords.append([x, y, loop])
+                    ecoords.append([x + delta, y, loop])
+                x += delta
+
+        return ecoords, LENGTH, n_scanlines, hcoords, loop
+
     def get_raster_step_1000in(self):
         val_in = float(self.rast_step.get())
         value = int(round(val_in*1000.0,1)) 
@@ -2477,6 +2693,8 @@ class Application(Frame):
                         self.comb_engrave.set(line[line.find("comb_engrave"):].split()[1])
                     elif "comb_vector"  in line:
                         self.comb_vector.set(line[line.find("comb_vector"):].split()[1])
+                    elif "segment_raster" in line:
+                        self.segment_raster.set(line[line.find("segment_raster"):].split()[1])
                     elif "zoom2image"  in line:
                         self.zoom2image.set(line[line.find("zoom2image"):].split()[1])
 
@@ -4475,6 +4693,13 @@ class Application(Frame):
                         adv_Yloc=adv_Yloc-25
                         self.Label_Comb_Engrave_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
                         self.Checkbutton_Comb_Engrave_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+
+                        adv_Yloc=adv_Yloc-15
+                        self.separator_segment.place(x=Xadvanced-1, y=adv_Yloc, width=wadv_use, height=2)
+
+                        adv_Yloc=adv_Yloc-25
+                        self.Label_Segment_Raster_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
+                        self.Checkbutton_Segment_Raster_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
                         ####
                         
                     else:
@@ -4516,6 +4741,10 @@ class Application(Frame):
                     self.Checkbutton_Comb_Engrave_adv.place_forget()
                     self.Label_Comb_Vector_adv.place_forget()
                     self.Checkbutton_Comb_Vector_adv.place_forget()
+
+                    self.separator_segment.place_forget()
+                    self.Label_Segment_Raster_adv.place_forget()
+                    self.Checkbutton_Segment_Raster_adv.place_forget()
 
 
                     self.Entry_Vcut_passes.place_forget()

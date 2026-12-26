@@ -68,6 +68,13 @@ class AdvancedPanel:
         app.Checkbutton_Comb_Vector_adv.configure(variable=app.comb_vector)
         trace_variable(app.comb_vector, app.menu_View_Refresh_Callback)
 
+        app.separator_segment = Frame(master, height=2, bd=1, relief=SUNKEN)
+
+        app.Label_Segment_Raster_adv       = Label(master, text="Segment Raster Regions")
+        app.Checkbutton_Segment_Raster_adv = Checkbutton(master, text=" ", anchor=W)
+        app.Checkbutton_Segment_Raster_adv.configure(variable=app.segment_raster)
+        trace_variable(app.segment_raster, app.View_Refresh_and_Reset_RasterPath)
+
         app.Label_Reng_passes  = Label(master, text="Raster Eng. Passes")
         app.Entry_Reng_passes  = Entry(master, width="15")
         app.Entry_Reng_passes.configure(textvariable=app.Reng_passes, justify='center', fg="black")
