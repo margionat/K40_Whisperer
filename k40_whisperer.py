@@ -553,6 +553,7 @@ class Application(Frame):
         self._recent_files = []
         self.load_recent_files()
         self._ref_points = []
+        self._pick_point_mode = False
         self.load_ref_points()
 
         ##########################################################################
@@ -783,12 +784,16 @@ class Application(Frame):
         root.destroy()
 
     def mousePanStart(self,event):
+        if getattr(self, '_pick_point_mode', False):
+            return
         self.panx = event.x
         self.pany = event.y
         self.move_start_x = event.x
         self.move_start_y = event.y
         
     def mousePan(self,event):
+        if getattr(self, '_pick_point_mode', False):
+            return
         all = self.PreviewCanvas.find_all()
         dx = event.x-self.panx
         dy = event.y-self.pany
@@ -800,6 +805,8 @@ class Application(Frame):
         self.pany = event.y
         
     def mousePanStop(self,event):
+        if getattr(self, '_pick_point_mode', False):
+            return
         Xold = round(self.laserX,3)
         Yold = round(self.laserY,3)
 
@@ -3097,6 +3104,68 @@ class Application(Frame):
         self.Move_UL()
         self.move_head_window_temporary(saved_offset)
 
+    def Toggle_Pick_Point(self, dummy=None):
+        if self.GUI_Disabled:
+            return
+        if self._pick_point_mode:
+            self.cancel_pick_point()
+        else:
+            self._pick_point_mode = True
+            self.PickPoint_Button.configure(bg='#ffeb3b', text="Cancel Pick")
+            self.PreviewCanvas.configure(cursor="crosshair")
+            self.statusMessage.set("Click on the design preview to move the cursor (right-click or Esc to cancel)")
+            self.statusbar.configure(bg='light yellow')
+            self.master.bind("<Escape>", self.cancel_pick_point)
+
+    def cancel_pick_point(self, event=None):
+        if not getattr(self, '_pick_point_mode', False):
+            return
+        self._pick_point_mode = False
+        self.PickPoint_Button.configure(bg='#d4f0c0', text="Pick Point")
+        self.PreviewCanvas.configure(cursor="")
+        self.statusbar.configure(bg='white')
+        self.statusMessage.set("Pick Point cancelled")
+        try:
+            self.master.unbind("<Escape>")
+        except Exception:
+            pass
+
+    def on_canvas_pick_point(self, event):
+        if not getattr(self, '_pick_point_mode', False):
+            return
+        t = getattr(self, '_sim_transform', None)
+        if not t or not self.PlotScale:
+            self.cancel_pick_point()
+            return
+
+        x_eff = event.x - (self.lastx - t.get('lastx', self.lastx))
+        y_eff = event.y - (self.lasty - t.get('lasty', self.lasty))
+
+        if self.HomeUR.get():
+            maxx = float(self.LaserXsize.get()) / self.units_scale
+            XX = maxx - (x_eff - t['xlft']) * self.PlotScale
+        else:
+            XX = (x_eff - t['xlft']) * self.PlotScale
+        YY = (t['ytop'] - y_eff) * self.PlotScale
+
+        DX = round((XX - self.laserX) * 1000.0)
+        DY = round((YY - self.laserY) * 1000.0)
+
+        self._pick_point_mode = False
+        self.PickPoint_Button.configure(bg='#d4f0c0', text="Pick Point")
+        self.PreviewCanvas.configure(cursor="")
+        self.statusbar.configure(bg='white')
+        try:
+            self.master.unbind("<Escape>")
+        except Exception:
+            pass
+
+        self.move_head_window_temporary([DX, DY])
+        if self.units.get() == "in":
+            self.statusMessage.set("Cursor moved to X=%.3f in, Y=%.3f in" % (XX, YY))
+        else:
+            self.statusMessage.set("Cursor moved to X=%.1f mm, Y=%.1f mm" % (XX * self.units_scale, YY * self.units_scale))
+
     def Move_Right(self,dummy=None):
         JOG_STEP = float( self.jog_step.get() )
         self.Rapid_Move( JOG_STEP,0 )
@@ -4727,7 +4796,8 @@ class Application(Frame):
                     Yloc=Yloc+bsz
                     ###########################################################################
                     Yloc=Yloc+4
-                    self.Frame_Button.place(x=0, y=Yloc, width=280, height=32)
+                    self.Frame_Button.place(x=0, y=Yloc, width=140, height=32)
+                    self.PickPoint_Button.place(x=140, y=Yloc, width=140, height=32)
                     Yloc=Yloc+36
                     ###########################################################################
                     self.Label_GoToX.place_forget()
@@ -4785,6 +4855,7 @@ class Application(Frame):
                     self.Label_GoToY.place_forget()
                     self.GoTo_Button.place_forget()
                     self.Frame_Button.place_forget()
+                    self.PickPoint_Button.place_forget()
                     self.Entry_GoToX.place_forget()
                     self.Entry_GoToY.place_forget()
                     ###########################################################################
@@ -5889,6 +5960,7 @@ class Application(Frame):
             xmin=xmin, ymax=ymax,
             xlft=x_lft, ytop=y_top,
             xshift=XlineShift, yshift=YlineShift,
+            lastx=self.lastx, lasty=self.lasty,
         )
         self._draw_ref_points(x_lft, y_top, self.PlotScale)
 

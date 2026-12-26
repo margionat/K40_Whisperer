@@ -28,3 +28,6 @@ class PreviewPanel:
 
         app.PreviewCanvas.tag_bind('RefPoint', "<1>",               app.refpoint_left_click)
         app.PreviewCanvas.tag_bind('RefPoint', "<3>",               app.refpoint_right_click)
+
+        app.PreviewCanvas.bind("<Button-1>", app.on_canvas_pick_point)
+        app.PreviewCanvas.bind("<Button-3>", app.cancel_pick_point)

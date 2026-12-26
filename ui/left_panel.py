@@ -91,6 +91,7 @@ class LeftPanel:
         app.Vcut_Button_Minus = Button(master, text="-", command=app.Vector_Cut_Minus)
         app.Grun_Button       = Button(master, text="Run G-Code",     command=app.Gcode_Cut)
         app.Frame_Button      = Button(master, text="Frame",          command=app.Move_Frame, bg='#fcba03')
+        app.PickPoint_Button  = Button(master, text="Pick Point",     command=app.Toggle_Pick_Point, bg='#d4f0c0')
 
         app.Reng_Veng_Button      = Button(master, text="Raster and\nVector Engrave",       command=app.Raster_Vector_Eng)
         app.Veng_Vcut_Button      = Button(master, text="Vector Engrave\nand Cut",           command=app.Vector_Eng_Cut)
