@@ -79,6 +79,7 @@ def build(app, root, debug=False):
     top_Help = Menu(menubar, tearoff=0)
     top_Help.add("command", label="About (e-mail)",        command=app.menu_Help_About)
     top_Help.add("command", label="K40 Whisperer Web Page", command=app.menu_Help_Web)
+    top_Help.add("command", label="K40 Whisperer MarNat GitHub", command=app.menu_Help_GitHub)
     top_Help.add("command", label="Manual (Web Page)",     command=app.menu_Help_Manual)
     menubar.add("cascade", label="Help", menu=top_Help)
 

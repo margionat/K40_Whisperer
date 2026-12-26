@@ -265,6 +265,8 @@ class Application(Frame):
         self.Reng_feed  = StringVar()
         self.Veng_feed  = StringVar()
         self.Vcut_feed  = StringVar()
+        self.fastPlot   = BooleanVar()
+        self.saveLoadState = BooleanVar()
 
         self.Reng_power  = StringVar()
         self.Veng_power  = StringVar()
@@ -313,6 +315,10 @@ class Application(Frame):
 
         self.gotoX = StringVar()
         self.gotoY = StringVar()
+
+        self.lastX = StringVar()
+        self.lastY = StringVar()
+        self._has_last_pos = False
 
         self.n_egv_passes = StringVar()
 
@@ -442,6 +448,11 @@ class Application(Frame):
 
         self.gotoX.set("0.0")
         self.gotoY.set("0.0")
+
+        self.lastX.set("0.0")
+        self.lastY.set("0.0")
+        self.fastPlot.set(False)
+        self.saveLoadState.set(False)
 
         self.n_egv_passes.set("1")
 
@@ -757,6 +768,7 @@ class Application(Frame):
         header.append('(k40_whisperer_set designfile    \042%s\042 )' %( self.DESIGN_FILE   ))
         header.append('(k40_whisperer_set inkscape_path \042%s\042 )' %( self.inkscape_path.get() ))
         header.append('(k40_whisperer_set batch_path    \042%s\042 )' %( self.batch_path.get() ))
+        header.append('(k40_whisperer_set fast_plot     %s )'       %( int(self.fastPlot.get()) ))
 
 
         self.jog_step
@@ -1199,6 +1211,20 @@ class Application(Frame):
         return 0         # Value is a valid number
     def Entry_Step_Callback(self, varName, index, mode):
         self.entry_set(self.Entry_Step, self.Entry_Step_Check(), new=1)
+
+    def Step_Plus(self, dummy=None):
+        try:
+            self.jog_step.set(round(float(self.jog_step.get()) + 1.0, 3))
+        except:
+            pass
+
+    def Step_Minus(self, dummy=None):
+        try:
+            val = float(self.jog_step.get()) - 1.0
+            if val > 0.0:
+                self.jog_step.set(round(val, 3))
+        except:
+            pass
 
 
     #############################
@@ -2809,6 +2835,8 @@ class Application(Frame):
                          self.inkscape_path.set(line[line.find("inkscape_path"):].split("\042")[1])
                     elif "batch_path"    in line:
                          self.batch_path.set(line[line.find("batch_path"):].split("\042")[1])
+                    elif "fast_plot"     in line:
+                         self.fastPlot.set(int(line[line.find("fast_plot"):].split()[1]))
 
                          
             except:
@@ -3010,20 +3038,59 @@ class Application(Frame):
 
     ####################################################
 
+    def Move_Frame(self, dummy=None):
+        self.Move_UL()
+        self.Move_UR()
+        self.Move_LR()
+        self.Move_LL()
+        self.Move_UL()
+
     def Move_Right(self,dummy=None):
         JOG_STEP = float( self.jog_step.get() )
+        self.Rapid_Move( JOG_STEP,0 )
+
+    def Move_Right_10(self,dummy=None):
+        JOG_STEP = float( self.jog_step.get() ) * 10.0
+        self.Rapid_Move( JOG_STEP,0 )
+
+    def Move_Right_100(self,dummy=None):
+        JOG_STEP = float( self.jog_step.get() ) * 20.0
         self.Rapid_Move( JOG_STEP,0 )
 
     def Move_Left(self,dummy=None):
         JOG_STEP = float( self.jog_step.get() )
         self.Rapid_Move( -JOG_STEP,0 )
 
+    def Move_Left_10(self,dummy=None):
+        JOG_STEP = float( self.jog_step.get() ) * 10.0
+        self.Rapid_Move( -JOG_STEP,0 )
+
+    def Move_Left_100(self,dummy=None):
+        JOG_STEP = float( self.jog_step.get() ) * 20.0
+        self.Rapid_Move( -JOG_STEP,0 )
+
     def Move_Up(self,dummy=None):
         JOG_STEP = float( self.jog_step.get() )
         self.Rapid_Move( 0,JOG_STEP )
 
+    def Move_Up_10(self,dummy=None):
+        JOG_STEP = float( self.jog_step.get() ) * 10.0
+        self.Rapid_Move( 0,JOG_STEP )
+
+    def Move_Up_100(self,dummy=None):
+        JOG_STEP = float( self.jog_step.get() ) * 20.0
+        self.Rapid_Move( 0,JOG_STEP )
+
     def Move_Down(self,dummy=None):
         JOG_STEP = float( self.jog_step.get() )
+        self.Rapid_Move( 0,-JOG_STEP )
+
+    def Move_Down_10(self,dummy=None):
+        JOG_STEP = float( self.jog_step.get() ) * 10.0
+        self.Rapid_Move( 0,-JOG_STEP )
+
+    def Move_Down_100(self,dummy=None):
+        JOG_STEP = float( self.jog_step.get() ) * 20.0
         self.Rapid_Move( 0,-JOG_STEP )
 
     def Rapid_Move(self,dx,dy):
@@ -3126,6 +3193,9 @@ class Application(Frame):
                 except:
                     pass
             self.Stop_Button.configure(state="normal")
+            self.Fullscreen_Button.configure(state="normal")
+            if new_state == "normal" and not self._has_last_pos:
+                self.Restore_Button.configure(state="disabled")
             self.statusbar.configure(state="normal")
             self.master.update()
         except:
@@ -3242,9 +3312,114 @@ class Application(Frame):
             self.statusMessage.set("No g-code data to cut")
         self.Finish_Job()
 
+    def Vector_Cut_Plus(self, dummy=None):
+        try:
+            self.Vcut_feed.set(round(float(self.Vcut_feed.get()) + 1.0, 2))
+        except:
+            pass
+
+    def Vector_Cut_Minus(self, dummy=None):
+        try:
+            val = float(self.Vcut_feed.get()) - 1.0
+            if val > 0.0:
+                self.Vcut_feed.set(round(val, 2))
+        except:
+            pass
+
+    def Vector_Eng_Plus(self, dummy=None):
+        try:
+            self.Veng_feed.set(round(float(self.Veng_feed.get()) + 1.0, 2))
+        except:
+            pass
+
+    def Vector_Eng_Minus(self, dummy=None):
+        try:
+            val = float(self.Veng_feed.get()) - 1.0
+            if val > 0.0:
+                self.Veng_feed.set(round(val, 2))
+        except:
+            pass
+
+    def Raster_Eng_Plus(self, dummy=None):
+        try:
+            self.Reng_feed.set(round(float(self.Reng_feed.get()) + 10.0, 2))
+        except:
+            pass
+
+    def Raster_Eng_Minus(self, dummy=None):
+        try:
+            val = float(self.Reng_feed.get()) - 10.0
+            if val > 0.0:
+                self.Reng_feed.set(round(val, 2))
+        except:
+            pass
+
+    def Reng_Passes_Plus(self, dummy=None):
+        try:
+            self.Reng_passes.set(int(float(self.Reng_passes.get())) + 1)
+        except:
+            pass
+
+    def Reng_Passes_Minus(self, dummy=None):
+        try:
+            val = int(float(self.Reng_passes.get())) - 1
+            if val >= 1:
+                self.Reng_passes.set(val)
+        except:
+            pass
+
+    def Veng_Passes_Plus(self, dummy=None):
+        try:
+            self.Veng_passes.set(int(float(self.Veng_passes.get())) + 1)
+        except:
+            pass
+
+    def Veng_Passes_Minus(self, dummy=None):
+        try:
+            val = int(float(self.Veng_passes.get())) - 1
+            if val >= 1:
+                self.Veng_passes.set(val)
+        except:
+            pass
+
+    def Vcut_Passes_Plus(self, dummy=None):
+        try:
+            self.Vcut_passes.set(int(float(self.Vcut_passes.get())) + 1)
+        except:
+            pass
+
+    def Vcut_Passes_Minus(self, dummy=None):
+        try:
+            val = int(float(self.Vcut_passes.get())) - 1
+            if val >= 1:
+                self.Vcut_passes.set(val)
+        except:
+            pass
+
+    def Remember_head_position(self):
+        self._has_last_pos = True
+        self.Restore_Button.configure(state="normal")
+        if self.units.get() == "in":
+            self.lastX.set(self.laserX + self.pos_offset[0] / 1000.0)
+            self.lastY.set(self.laserY + self.pos_offset[1] / 1000.0)
+        else:
+            self.lastX.set((self.laserX + self.pos_offset[0] / 1000.0) * self.units_scale)
+            self.lastY.set((self.laserY + self.pos_offset[1] / 1000.0) * self.units_scale)
+
+    def Restore_head_position(self):
+        xpos = float(self.lastX.get())
+        ypos = float(self.lastY.get())
+        if self.k40 != None:
+            self.k40.home_position()
+        self.laserX = 0.0
+        self.laserY = 0.0
+        self.Rapid_Move(xpos, ypos)
+        self.menu_View_Refresh()
+
     def Prepare_for_laser_run(self,msg):
         self.stop[0]=False
         self.move_head_window_temporary([0,0])
+        self.Remember_head_position()
         self.set_gui("disabled")
         self.statusbar.configure( bg = 'green' )
         self.statusMessage.set(msg)
@@ -4088,6 +4263,71 @@ class Application(Frame):
         self.advanced.set(0)
         self.menu_View_Refresh()
 
+    def Toggle_Advanced(self, event=None):
+        self.advanced.set(0 if self.advanced.get() else 1)
+        self.menu_View_Refresh()
+
+    def Toggle_FastPlot(self, event=None):
+        self.fastPlot.set(not self.fastPlot.get())
+        self.Plot_Data()
+
+    def Update_FastPlot(self, varName, index, mode):
+        if hasattr(self, "fastplot_on_image") and hasattr(self, "fastplot_off_image"):
+            self.FastPlot_Button['image'] = self.fastplot_on_image if self.fastPlot.get() else self.fastplot_off_image
+        else:
+            self.FastPlot_Button['text'] = "FP*" if self.fastPlot.get() else "FP"
+
+    def Remember_Position(self, event=None):
+        if self.units.get() == "in":
+            self.gotoX.set(round(self.laserX + self.pos_offset[0] / 1000.0, 3))
+            self.gotoY.set(round(self.laserY + self.pos_offset[1] / 1000.0, 3))
+        else:
+            self.gotoX.set(round((self.laserX + self.pos_offset[0] / 1000.0) * self.units_scale, 3))
+            self.gotoY.set(round((self.laserY + self.pos_offset[1] / 1000.0) * self.units_scale, 3))
+
+    def SaveLoad_Toggle(self, event=None):
+        new_state = not self.saveLoadState.get()
+        self.saveLoadState.set(new_state)
+        if hasattr(self, "cfg_save_image") and hasattr(self, "cfg_load_image"):
+            self.SaveLoad_Button['image'] = self.cfg_save_image if new_state else self.cfg_load_image
+        else:
+            self.SaveLoad_Button['text'] = "SAVE" if new_state else "LOAD"
+
+    def Read_Config_File_Ex(self, config_file):
+        home_config1 = os.path.join(self.HOME_DIR, config_file)
+        if os.path.isfile(home_config1):
+            self.Open_Settings_File(home_config1)
+            self.statusMessage.set("Configuration File Loaded: %s" % (config_file))
+        else:
+            self.statusMessage.set("Configuration File Not Found: %s" % (config_file))
+
+    def Write_Config_File_Ex(self, config_file):
+        config_data = self.WriteConfig()
+        configname_full = os.path.join(self.HOME_DIR, config_file)
+        try:
+            with open(configname_full, 'w') as fout:
+                for line in config_data:
+                    try:
+                        fout.write(line + '\n')
+                    except:
+                        fout.write('(skipping line)\n')
+            self.statusMessage.set("Configuration File Saved: %s" % (configname_full))
+            self.statusbar.configure(bg='white')
+        except:
+            self.statusMessage.set("Unable to open file for writing: %s" % (configname_full))
+            self.statusbar.configure(bg='red')
+
+    def SaveLoad_Slot(self, btn=None):
+        suffix = '' if btn == 'D' else ('_' + btn)
+        fname = "k40_whisperer%s.txt" % (suffix)
+        if self.saveLoadState.get():
+            self.Write_Config_File_Ex(fname)
+        else:
+            self.Read_Config_File_Ex(fname)
+
+    def Toggle_Fullscreen(self, dummy=None):
+        root.attributes('-fullscreen', not bool(root.attributes('-fullscreen')))
+
     def Release_USB(self):
         if self.k40 != None:
             try:
@@ -4256,6 +4496,8 @@ class Application(Frame):
         about = about + "\163\143\157\162\143\150\100\163\143\157\162"
         about = about + "\143\150\167\157\162\153\163\056\143\157\155\n"
         about = about + "https://www.scorchworks.com/\n\n"
+        about = about + "MarNat fork (with PRO, Image Segmentation & TURBO features).\n"
+        about = about + "https://github.com/margionat/K40_Whisperer\n\n"
         try:
             python_version = "%d.%d.%d" %(sys.version_info.major,sys.version_info.minor,sys.version_info.micro)
         except:
@@ -4265,6 +4507,9 @@ class Application(Frame):
 
     def menu_Help_Web(self):
         webbrowser.open_new(r"https://www.scorchworks.com/K40whisperer/k40whisperer.html")
+
+    def menu_Help_GitHub(self):
+        webbrowser.open_new(r"https://github.com/margionat/K40_Whisperer")
 
     def menu_Help_Manual(self):
         webbrowser.open_new(r"https://www.scorchworks.com/K40whisperer/k40w_manual.html")
@@ -4331,68 +4576,118 @@ class Application(Frame):
             self.w=w
             self.h=h
 
+            # TURBO Toolbar (far-right 40px strip)
+            typos = 10
+            self.FastPlot_Button.place(x=w - 50, y=typos, width=40, height=40)
+            typos += 45
+            self.Fullscreen_Button.place(x=w - 50, y=typos, width=40, height=40)
+            typos += 45
+            self.AdvancedShow_Button.place(x=w - 50, y=typos, width=40, height=40)
+            typos += 45
+            self.Remember_Button.place(x=w - 50, y=typos, width=40, height=40)
+            typos += 45
+            self.Restore_Button.place(x=w - 50, y=typos, width=40, height=40)
+
+            typos = h - 70
+            self.SaveSlot_Button5.place(x=w - 50, y=typos, width=40, height=40)
+            typos -= 45
+            self.SaveSlot_Button4.place(x=w - 50, y=typos, width=40, height=40)
+            typos -= 45
+            self.SaveSlot_Button3.place(x=w - 50, y=typos, width=40, height=40)
+            typos -= 45
+            self.SaveSlot_Button2.place(x=w - 50, y=typos, width=40, height=40)
+            typos -= 45
+            self.SaveSlot_Button1.place(x=w - 50, y=typos, width=40, height=40)
+            typos -= 45
+            self.SaveSlot_ButtonD.place(x=w - 50, y=typos, width=40, height=40)
+            typos -= 45
+            self.SaveLoad_Button.place(x=w - 50, y=typos, width=40, height=40)
+
             if True:                
-                # Left Column #
-                w_label=90
-                w_entry=46
-                w_units=52
+                # Left Column (280px touch-friendly layout) #
+                w_label=120
+                w_entry=50
+                w_units=45
 
                 x_label_L=10
-                x_entry_L=x_label_L+w_label+20-5
+                x_entry_L=x_label_L+w_label+10
                 x_units_L=x_entry_L+w_entry+4
-                x_power_L=x_units_L+2 #x_entry_L+w_entry+2 +w_entry+2
+                x_power_L=235
 
                 Yloc=10
-                self.Initialize_Button.place (x=12, y=Yloc, width=100*2, height=23)
-                Yloc=Yloc+33
+                self.Initialize_Button.place (x=0, y=Yloc, width=280, height=40)
+                Yloc=Yloc+45
 
-                self.Open_Button.place (x=12, y=Yloc, width=100, height=40)
-                self.Reload_Button.place(x=12+100, y=Yloc, width=100, height=40)                
+                self.Open_Button.place (x=0, y=Yloc, width=140, height=45)
+                self.Reload_Button.place(x=140, y=Yloc, width=140, height=45)                
                 if h>=self.pi_mode_height:
                     Yloc=Yloc+50
-                    self.separator1.place(x=x_label_L, y=Yloc,width=w_label+75+40, height=2)
-                    Yloc=Yloc+6
-                    self.Label_Position_Control.place(x=x_label_L, y=Yloc, width=w_label*2, height=21)
+                    self.separator1.place_forget()
+                    self.Label_Position_Control.place_forget()
 
-                    Yloc=Yloc+25
-                    self.Home_Button.place (x=12, y=Yloc, width=100, height=23)
-                    self.UnLock_Button.place(x=12+100, y=Yloc, width=100, height=23)
+                    self.Home_Button.place (x=0, y=Yloc, width=140, height=40)
+                    self.UnLock_Button.place(x=140, y=Yloc, width=140, height=40)
 
-                    Yloc=Yloc+33
-                    self.Label_Step.place(x=x_label_L, y=Yloc, width=w_label, height=21)
-                    self.Label_Step_u.place(x=x_units_L, y=Yloc, width=w_units, height=21)
-                    self.Entry_Step.place(x=x_entry_L, y=Yloc, width=w_entry, height=23)
+                    Yloc=Yloc+45
+                    self.Label_Step.place(x=10, y=Yloc, width=80, height=40)
+                    self.Label_Step_u.place_forget()
+                    self.Step_Button_Minus.place(x=100, y=Yloc, width=40, height=40)
+                    self.Entry_Step.place(x=140, y=Yloc, width=100, height=40)
+                    self.Step_Button_Plus.place(x=240, y=Yloc, width=40, height=40)
 
                     ###########################################################################
-                    Yloc=Yloc+30
+                    Yloc=Yloc+45
                     bsz=40
-                    xoffst=35
-                    self.UL_Button.place    (x=xoffst+12      ,  y=Yloc, width=bsz, height=bsz)
-                    self.Up_Button.place    (x=xoffst+12+bsz  ,  y=Yloc, width=bsz, height=bsz)
-                    self.UR_Button.place    (x=xoffst+12+bsz*2,  y=Yloc, width=bsz, height=bsz)
+                    xoffst=67
+                    
+                    self.Up_Button_100.place (x=xoffst+12+bsz - bsz*2, y=Yloc, width=bsz*5, height=bsz)
+                    self.UL_Button.place     (x=xoffst+12-bsz*2,       y=Yloc, width=bsz,   height=bsz)
+                    self.UR_Button.place     (x=xoffst+12+bsz*4,       y=Yloc, width=bsz,   height=bsz)
                     Yloc=Yloc+bsz
-                    self.Left_Button.place  (x=xoffst+12      ,y=Yloc, width=bsz, height=bsz)
-                    self.CC_Button.place    (x=xoffst+12+bsz  ,y=Yloc, width=bsz, height=bsz)
-                    self.Right_Button.place (x=xoffst+12+bsz*2,y=Yloc, width=bsz, height=bsz)
+
+                    self.Up_Button_10.place  (x=xoffst+12+bsz - bsz,   y=Yloc, width=bsz*3, height=bsz)
                     Yloc=Yloc+bsz
-                    self.LL_Button.place    (x=xoffst+12      ,  y=Yloc, width=bsz, height=bsz)
-                    self.Down_Button.place  (x=xoffst+12+bsz  ,  y=Yloc, width=bsz, height=bsz)
-                    self.LR_Button.place    (x=xoffst+12+bsz*2,  y=Yloc, width=bsz, height=bsz)
-            
-                
+
+                    self.Up_Button.place     (x=xoffst+12+bsz,         y=Yloc, width=bsz,   height=bsz)
+                    Yloc=Yloc+bsz
+
+                    self.Left_Button.place     (x=xoffst+12,           y=Yloc,       width=bsz, height=bsz)
+                    self.Left_Button_10.place  (x=xoffst+12-bsz,       y=Yloc-bsz,   width=bsz, height=bsz*3)
+                    self.Left_Button_100.place (x=xoffst+12-bsz*2,     y=Yloc-bsz*2, width=bsz, height=bsz*5)
+
+                    self.CC_Button.place       (x=xoffst+12+bsz,       y=Yloc,       width=bsz, height=bsz)
+
+                    self.Right_Button.place    (x=xoffst+12+bsz*2,     y=Yloc,       width=bsz, height=bsz)
+                    self.Right_Button_10.place (x=xoffst+12+bsz*3,     y=Yloc-bsz,   width=bsz, height=bsz*3)
+                    self.Right_Button_100.place(x=xoffst+12+bsz*4,     y=Yloc-bsz*2, width=bsz, height=bsz*5)
+                    Yloc=Yloc+bsz
+
+                    self.Down_Button.place     (x=xoffst+12+bsz,       y=Yloc, width=bsz,   height=bsz)
+                    Yloc=Yloc+bsz
+
+                    self.Down_Button_10.place  (x=xoffst+12+bsz - bsz, y=Yloc, width=bsz*3, height=bsz)
+                    Yloc=Yloc+bsz
+
+                    self.Down_Button_100.place (x=xoffst+12+bsz - bsz*2, y=Yloc, width=bsz*5, height=bsz)
+                    self.LL_Button.place       (x=xoffst+12-bsz*2,       y=Yloc, width=bsz,   height=bsz)
+                    self.LR_Button.place       (x=xoffst+12+bsz*4,       y=Yloc, width=bsz,   height=bsz)
+
                     Yloc=Yloc+bsz
                     ###########################################################################
-                    self.Label_GoToX.place(x=x_entry_L, y=Yloc, width=w_entry, height=23)
-                    self.Label_GoToY.place(x=x_units_L, y=Yloc, width=w_entry, height=23)
-                    Yloc=Yloc+25
-                    self.GoTo_Button.place (x=12, y=Yloc, width=100, height=23)
-                    self.Entry_GoToX.place(x=x_entry_L, y=Yloc, width=w_entry, height=23)
-                    self.Entry_GoToY.place(x=x_units_L, y=Yloc, width=w_entry, height=23)
+                    Yloc=Yloc+5
+                    self.Frame_Button.place(x=0, y=Yloc, width=280, height=40)
+                    Yloc=Yloc+45
                     ###########################################################################
-                    Yloc = Yloc + 28
+                    self.Label_GoToX.place_forget()
+                    self.Label_GoToY.place_forget()
+                    self.GoTo_Button.place (x=0, y=Yloc, width=120, height=40)
+                    self.Entry_GoToX.place(x=125, y=Yloc, width=75, height=40)
+                    self.Entry_GoToY.place(x=205, y=Yloc, width=75, height=40)
+                    ###########################################################################
+                    Yloc = Yloc + 45
                     if self._dxf_layer_order:
-                        frame_h = min(len(self._dxf_layer_order) * 22 + 30, 240)
-                        self.layers_panel_frame.place(x=12, y=Yloc, width=200, height=frame_h)
+                        frame_h = min(len(self._dxf_layer_order) * 22 + 30, 180)
+                        self.layers_panel_frame.place(x=6, y=Yloc, width=268, height=frame_h)
                     else:
                         self.layers_panel_frame.place_forget()
                 else:
@@ -4401,32 +4696,43 @@ class Application(Frame):
                     self.Label_Position_Control.place_forget()
                     ##    
                     Yloc=Yloc+50
-                    self.separator1.place(x=x_label_L, y=Yloc,width=w_label+75+40, height=2)
+                    self.separator1.place(x=x_label_L, y=Yloc,width=260, height=2)
                     Yloc=Yloc+6
-                    self.Home_Button.place (x=12, y=Yloc, width=100, height=23)
-                    self.UnLock_Button.place(x=12+100, y=Yloc, width=100, height=23)
-                    Yloc = Yloc + 28
+                    self.Home_Button.place (x=0, y=Yloc, width=140, height=30)
+                    self.UnLock_Button.place(x=140, y=Yloc, width=140, height=30)
+                    Yloc = Yloc + 34
                     if self._dxf_layer_order:
-                        frame_h = min(len(self._dxf_layer_order) * 22 + 30, 240)
-                        self.layers_panel_frame.place(x=12, y=Yloc, width=200, height=frame_h)
+                        frame_h = min(len(self._dxf_layer_order) * 22 + 30, 180)
+                        self.layers_panel_frame.place(x=6, y=Yloc, width=268, height=frame_h)
                     else:
                         self.layers_panel_frame.place_forget()
                     ##
                     self.Label_Step.place_forget()
                     self.Label_Step_u.place_forget()
                     self.Entry_Step.place_forget()
+                    self.Step_Button_Plus.place_forget()
+                    self.Step_Button_Minus.place_forget()
                     self.UL_Button.place_forget()
                     self.Up_Button.place_forget()
+                    self.Up_Button_10.place_forget()
+                    self.Up_Button_100.place_forget()
                     self.UR_Button.place_forget()
                     self.Left_Button.place_forget()
+                    self.Left_Button_10.place_forget()
+                    self.Left_Button_100.place_forget()
                     self.CC_Button.place_forget()
                     self.Right_Button.place_forget()
+                    self.Right_Button_10.place_forget()
+                    self.Right_Button_100.place_forget()
                     self.LL_Button.place_forget()
                     self.Down_Button.place_forget()
+                    self.Down_Button_10.place_forget()
+                    self.Down_Button_100.place_forget()
                     self.LR_Button.place_forget()
                     self.Label_GoToX.place_forget()
                     self.Label_GoToY.place_forget()
                     self.GoTo_Button.place_forget()
+                    self.Frame_Button.place_forget()
                     self.Entry_GoToX.place_forget()
                     self.Entry_GoToY.place_forget()
                     ###########################################################################
@@ -4434,19 +4740,19 @@ class Application(Frame):
                 #From Bottom up
                 BUinit = self.h-70
                 Yloc = BUinit
-                self.Stop_Button.place (x=12, y=Yloc, width=100*2, height=30)
+                self.Stop_Button.place (x=0, y=Yloc, width=280, height=40)
                 
                 self.Stop_Button.configure(bg='light coral')
-                Yloc = Yloc - 5 - 23
-                self.Simulate_Button.place(x=12, y=Yloc, width=200, height=23)
-                Yloc = Yloc - 3 - 20
-                self.Sim_Speed_Scale.place(x=12, y=Yloc, width=200, height=20)
+                Yloc = Yloc - 28
+                self.Simulate_Button.place(x=0, y=Yloc, width=280, height=25)
+                Yloc = Yloc - 22
+                self.Sim_Speed_Scale.place(x=0, y=Yloc, width=280, height=20)
 
-                wadv       = 220 #200
+                wadv       = 220
                 wadv_use   = wadv-20
-                Xvert_sep  = 220
+                Xvert_sep  = 280
                 Xadvanced  = Xvert_sep+10
-                w_label_adv= wadv-80 #  110 w_entry
+                w_label_adv= wadv-60
 
                 if self.GcodeData.ecoords == []:
                     self.Grun_Button.place_forget()
@@ -4454,38 +4760,52 @@ class Application(Frame):
                     self.Reng_Veng_Button.place_forget()
                     self.Veng_Vcut_Button.place_forget()
 
-                    Yloc=Yloc-30
-                    self.Vcut_Button.place      (x=12, y=Yloc, width=100, height=23)
-                    self.Entry_Vcut_feed.place  (x=x_entry_L, y=Yloc, width=w_entry, height=23)
+                    Yloc=Yloc-42
+                    self.Vcut_Button.place(x=0, y=Yloc, width=140, height=40)
                     if (self.display_power):
+                        self.Vcut_Button_Minus.place(x=140, y=Yloc, width=25, height=40)
+                        self.Entry_Vcut_feed.place  (x=165, y=Yloc, width=45, height=40)
+                        self.Vcut_Button_Plus.place (x=210, y=Yloc, width=25, height=40)
+                        self.Entry_Vcut_power.place (x=235, y=Yloc, width=45, height=40)
                         self.Label_Vcut_feed_u.place_forget()
-                        self.Entry_Vcut_power.place (x=x_power_L, y=Yloc, width=w_entry, height=23)
                     else:
                         self.Entry_Vcut_power.place_forget()
-                        self.Label_Vcut_feed_u.place(x=x_units_L, y=Yloc, width=w_units, height=23)
+                        self.Vcut_Button_Minus.place(x=140, y=Yloc, width=40, height=40)
+                        self.Entry_Vcut_feed.place  (x=180, y=Yloc, width=60, height=40)
+                        self.Vcut_Button_Plus.place (x=240, y=Yloc, width=40, height=40)
+                        self.Label_Vcut_feed_u.place_forget()
                     Y_Vcut=Yloc
 
-                    Yloc=Yloc-30
-                    self.Veng_Button.place  (x=12, y=Yloc, width=100, height=23)
-                    self.Entry_Veng_feed.place(  x=x_entry_L, y=Yloc, width=w_entry, height=23)
-
+                    Yloc=Yloc-40
+                    self.Veng_Button.place(x=0, y=Yloc, width=140, height=40)
                     if (self.display_power):
+                        self.Veng_Button_Minus.place(x=140, y=Yloc, width=25, height=40)
+                        self.Entry_Veng_feed.place  (x=165, y=Yloc, width=45, height=40)
+                        self.Veng_Button_Plus.place (x=210, y=Yloc, width=25, height=40)
+                        self.Entry_Veng_power.place (x=235, y=Yloc, width=45, height=40)
                         self.Label_Veng_feed_u.place_forget()
-                        self.Entry_Veng_power.place(  x=x_power_L, y=Yloc, width=w_entry, height=23)
                     else:
                         self.Entry_Veng_power.place_forget()
-                        self.Label_Veng_feed_u.place(x=x_units_L, y=Yloc, width=w_units, height=23)
+                        self.Veng_Button_Minus.place(x=140, y=Yloc, width=40, height=40)
+                        self.Entry_Veng_feed.place  (x=180, y=Yloc, width=60, height=40)
+                        self.Veng_Button_Plus.place (x=240, y=Yloc, width=40, height=40)
+                        self.Label_Veng_feed_u.place_forget()
                     Y_Veng=Yloc
                     
-                    Yloc=Yloc-30
-                    self.Reng_Button.place  (x=12, y=Yloc, width=100, height=23)
-                    self.Entry_Reng_feed.place(  x=x_entry_L, y=Yloc, width=w_entry, height=23)
+                    Yloc=Yloc-40
+                    self.Reng_Button.place(x=0, y=Yloc, width=140, height=40)
                     if (self.display_power):
+                        self.Reng_Button_Minus.place(x=140, y=Yloc, width=25, height=40)
+                        self.Entry_Reng_feed.place  (x=165, y=Yloc, width=45, height=40)
+                        self.Reng_Button_Plus.place (x=210, y=Yloc, width=25, height=40)
+                        self.Entry_Reng_power.place (x=235, y=Yloc, width=45, height=40)
                         self.Label_Reng_feed_u.place_forget()
-                        self.Entry_Reng_power.place(  x=x_power_L, y=Yloc, width=w_entry, height=23)
                     else:
                         self.Entry_Reng_power.place_forget()
-                        self.Label_Reng_feed_u.place(x=x_units_L, y=Yloc, width=w_units, height=23)
+                        self.Reng_Button_Minus.place(x=140, y=Yloc, width=40, height=40)
+                        self.Entry_Reng_feed.place  (x=180, y=Yloc, width=60, height=40)
+                        self.Reng_Button_Plus.place (x=240, y=Yloc, width=40, height=40)
+                        self.Label_Reng_feed_u.place_forget()
 
                     Y_Reng=Yloc
                     if self.comb_vector.get() or self.comb_engrave.get():
@@ -4498,35 +4818,30 @@ class Application(Frame):
                             
                         if self.comb_engrave.get():
                             if self.comb_vector.get():
-                                self.Reng_Veng_Vcut_Button.place(x=12, y=Y_Reng, width=100, height=23*3+14)
+                                self.Reng_Veng_Vcut_Button.place(x=0, y=Y_Reng, width=140, height=120)
                             else:
-                                self.Reng_Veng_Button.place(x=12, y=Y_Reng, width=100, height=23*2+7)
+                                self.Reng_Veng_Button.place(x=0, y=Y_Reng, width=140, height=80)
                         elif self.comb_vector.get():
-                            self.Veng_Vcut_Button.place(x=12, y=Y_Veng, width=100, height=23*2+7)
+                            self.Veng_Vcut_Button.place(x=0, y=Y_Veng, width=140, height=80)
 
                     
                     if (self.display_power and h>=self.pi_mode_height):
                         Yloc=Yloc-35
-                        self.Label_feed_u.place(x=x_entry_L, y=Yloc, width=w_entry, height=33)
-                        self.Label_power_u.place(x=x_power_L, y=Yloc, width=w_entry, height=33)
-                        #self.Label_feed_u.configure( bg = 'white', anchor=CENTER )
-                        #self.Label_power_u.configure( bg = 'white', anchor=CENTER )
+                        self.Label_feed_u.place(x=165, y=Yloc, width=45, height=33)
+                        self.Label_power_u.place(x=235, y=Yloc, width=45, height=33)
                     else:
                         self.Label_feed_u.place_forget()
                         self.Label_power_u.place_forget()
-                        pass
 
                     if (self.display_test and h>=self.pi_mode_height):
-                        Yloc=Yloc-30
-                        self.Test_Button.place  (x=12, y=Yloc, width=100, height=23)
-                        self.Entry_Test_power.place(  x=x_power_L, y=Yloc, width=w_entry, height=23)
-                        self.Entry_Test_time.place(  x=x_entry_L, y=Yloc, width=w_entry, height=23)
+                        Yloc=Yloc-35
+                        self.Test_Button.place  (x=0, y=Yloc, width=140, height=32)
+                        self.Entry_Test_power.place(x=235, y=Yloc, width=45, height=32)
+                        self.Entry_Test_time.place (x=165, y=Yloc, width=45, height=32)
                         
                         Yloc=Yloc-35
-                        self.Label_time_u.place(x=x_entry_L, y=Yloc, width=w_entry, height=33)
-                        self.Label_power2_u.place(x=x_power_L, y=Yloc, width=w_entry, height=33)
-                        #self.Label_time_u.configure( bg = 'white', anchor=CENTER )
-                        #self.Label_power2_u.configure( bg = 'white', anchor=CENTER )
+                        self.Label_time_u.place(x=165, y=Yloc, width=45, height=33)
+                        self.Label_power2_u.place(x=235, y=Yloc, width=45, height=33)
                     else:
                         self.Test_Button.place_forget()
                         self.Entry_Test_time.place_forget()
@@ -4537,16 +4852,22 @@ class Application(Frame):
                     
                 else:
                     self.Vcut_Button.place_forget()
+                    self.Vcut_Button_Plus.place_forget()
+                    self.Vcut_Button_Minus.place_forget()
                     self.Entry_Vcut_feed.place_forget()
                     self.Label_Vcut_feed_u.place_forget()
                     self.Entry_Vcut_power.place_forget()
                     
                     self.Veng_Button.place_forget()
+                    self.Veng_Button_Plus.place_forget()
+                    self.Veng_Button_Minus.place_forget()
                     self.Entry_Veng_feed.place_forget()
                     self.Label_Veng_feed_u.place_forget()
                     self.Entry_Veng_power.place_forget()
                     
                     self.Reng_Button.place_forget()
+                    self.Reng_Button_Plus.place_forget()
+                    self.Reng_Button_Minus.place_forget()
                     self.Entry_Reng_feed.place_forget()
                     self.Label_Reng_feed_u.place_forget()
                     self.Entry_Reng_power.place_forget()
@@ -4564,82 +4885,67 @@ class Application(Frame):
                     self.Label_feed_u.place_forget()
                     self.Label_power_u.place_forget()
                     
-                    Yloc=Yloc-30
-                    self.Grun_Button.place  (x=12, y=Yloc, width=100*2, height=23)
+                    Yloc=Yloc-42
+                    self.Grun_Button.place  (x=0, y=Yloc, width=280, height=40)
                     if (self.display_power):
-                        Yloc=Yloc-30
-                        if (self.display_power):
-                            self.Entry_Gcode_power.place(  x=x_power_L, y=Yloc, width=w_entry, height=23)
-                        else:
-                            self.Entry_Gcode_power.place_forget()
-                        d=10
-                        Yloc=Yloc-25-d
-                        self.Label_power_u.place(x=x_power_L, y=Yloc, width=w_entry, height=23+d)
-                        #self.Label_power_u.configure( bg = 'white', anchor=CENTER )
+                        Yloc=Yloc-35
+                        self.Entry_Gcode_power.place(x=235, y=Yloc, width=45, height=32)
+                        Yloc=Yloc-35
+                        self.Label_power_u.place(x=235, y=Yloc, width=45, height=33)
                     else:
                         self.Label_power_u.place_forget()
                         self.Entry_Gcode_power.place_forget()
-                        pass
  
-                if h>=self.pi_mode_height:
-                    if (self.display_power):
-                        Yloc=Yloc-5
-                    else:
-                        Yloc=Yloc-15
-                    self.separator2.place(x=x_label_L, y=Yloc,width=w_label+75+40, height=2)
-                else:
-                    self.separator2.place_forget()
+                self.separator2.place_forget()
                     
                 # End Left Column #
 
                 if self.advanced.get():
                    
-                    self.PreviewCanvas.configure( width = self.w-240-wadv, height = self.h-50 )
-                    self.PreviewCanvas_frame.place(x=220+wadv, y=10)
-                    self.separator_vert.place(x=220, y=10,width=2, height=self.h-50)
+                    self.PreviewCanvas.configure( width = self.w-300-wadv-40, height = self.h-50 )
+                    self.PreviewCanvas_frame.place(x=280+wadv, y=10)
+                    self.separator_vert.place(x=280, y=10,width=2, height=self.h-50)
 
                     adv_Yloc=25-10 #15
-                    self.Label_Advanced_column.place(x=Xadvanced, y=adv_Yloc, width=wadv_use, height=21)
-                    adv_Yloc=adv_Yloc+25
+                    self.Label_Advanced_column.place(x=Xadvanced, y=adv_Yloc, width=wadv_use, height=35)
+                    adv_Yloc=adv_Yloc+40
                     self.separator_adv.place(x=Xadvanced, y=adv_Yloc,width=wadv_use, height=2)
 
                     if h>=self.pi_mode_height:
-                        adv_Yloc=adv_Yloc+25-20 #15
-                        self.Label_Halftone_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Halftone_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc+10
+                        self.Label_Halftone_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Halftone_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
                     
-                        adv_Yloc=adv_Yloc+25
-                        self.Label_Negate_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Negate_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc+45
+                        self.Label_Negate_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Negate_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
 
-                        adv_Yloc=adv_Yloc+25
+                        adv_Yloc=adv_Yloc+45
                         self.separator_adv2.place(x=Xadvanced, y=adv_Yloc,width=wadv_use, height=2)
                     
-                        adv_Yloc=adv_Yloc+25-20
-                        self.Label_Mirror_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Mirror_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc+10
+                        self.Label_Mirror_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Mirror_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
 
-                        adv_Yloc=adv_Yloc+25
-                        self.Label_Rotate_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Rotate_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc+45
+                        self.Label_Rotate_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Rotate_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
 
-                        adv_Yloc=adv_Yloc+25
-                        self.Label_inputCSYS_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_inputCSYS_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc+45
+                        self.Label_inputCSYS_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_inputCSYS_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
                     
-                        adv_Yloc=adv_Yloc+25
+                        adv_Yloc=adv_Yloc+45
                         self.separator_adv3.place(x=Xadvanced, y=adv_Yloc,width=wadv_use, height=2)
 
-                        adv_Yloc=adv_Yloc+25-20
-                        self.Label_Inside_First_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Inside_First_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc+10
+                        self.Label_Inside_First_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Inside_First_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
                     
-                        adv_Yloc=adv_Yloc+25
-                        self.Label_Rotary_Enable_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Rotary_Enable_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc+45
+                        self.Label_Rotary_Enable_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Rotary_Enable_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
                     else:
-                        #self.Label_Advanced_column.place_forget()
-                        #self.separator_adv.place_forget()
                         self.Label_Halftone_adv.place_forget()
                         self.Checkbutton_Halftone_adv.place_forget()
                         self.Label_Negate_adv.place_forget()
@@ -4658,7 +4964,7 @@ class Application(Frame):
                         self.Checkbutton_Rotary_Enable_adv.place_forget()
 
                     adv_Yloc = BUinit
-                    self.Hide_Adv_Button.place (x=Xadvanced, y=adv_Yloc, width=wadv_use, height=30)
+                    self.Hide_Adv_Button.place (x=Xadvanced-5, y=adv_Yloc, width=wadv_use+10, height=40)
 
                     if self.RengData.image != None:
                         self.Label_inputCSYS_adv.configure(state="disabled")
@@ -4667,40 +4973,41 @@ class Application(Frame):
                         self.Label_inputCSYS_adv.configure(state="normal")
                         
                     if self.GcodeData.ecoords == []:
-                        #adv_Yloc = adv_Yloc-40
-                        self.Label_Vcut_passes.place(x=Xadvanced, y=Y_Vcut, width=w_label_adv, height=21)
-                        self.Entry_Vcut_passes.place(x=Xadvanced+w_label_adv+2, y=Y_Vcut, width=w_entry, height=23)
+                        self.Label_Vcut_passes.place(x=Xadvanced, y=Y_Vcut, width=75, height=40)
+                        self.Vcut_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Vcut, width=40, height=40)
+                        self.Entry_Vcut_passes.place(x=Xadvanced+120, y=Y_Vcut, width=45, height=40)
+                        self.Vcut_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Vcut, width=40, height=40)
 
-                        #adv_Yloc=adv_Yloc-30
-                        self.Label_Veng_passes.place(x=Xadvanced, y=Y_Veng, width=w_label_adv, height=21)
-                        self.Entry_Veng_passes.place(x=Xadvanced+w_label_adv+2, y=Y_Veng, width=w_entry, height=23)
+                        self.Label_Veng_passes.place(x=Xadvanced, y=Y_Veng, width=75, height=40)
+                        self.Veng_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Veng, width=40, height=40)
+                        self.Entry_Veng_passes.place(x=Xadvanced+120, y=Y_Veng, width=45, height=40)
+                        self.Veng_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Veng, width=40, height=40)
 
-                        #adv_Yloc=adv_Yloc-30
-                        self.Label_Reng_passes.place(x=Xadvanced, y=Y_Reng, width=w_label_adv, height=21)
-                        self.Entry_Reng_passes.place(x=Xadvanced+w_label_adv+2, y=Y_Reng, width=w_entry, height=23)
+                        self.Label_Reng_passes.place(x=Xadvanced, y=Y_Reng, width=75, height=40)
+                        self.Reng_Passes_Button_Minus.place(x=Xadvanced+80, y=Y_Reng, width=40, height=40)
+                        self.Entry_Reng_passes.place(x=Xadvanced+120, y=Y_Reng, width=45, height=40)
+                        self.Reng_Passes_Button_Plus.place(x=Xadvanced+165, y=Y_Reng, width=40, height=40)
                         self.Label_Gcde_passes.place_forget()
                         self.Entry_Gcde_passes.place_forget()
                         adv_Yloc = Y_Reng
 
-                       ####
                         adv_Yloc=adv_Yloc-15
                         self.separator_comb.place(x=Xadvanced-1, y=adv_Yloc, width=wadv_use, height=2)
 
-                        adv_Yloc=adv_Yloc-25
-                        self.Label_Comb_Vector_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Comb_Vector_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc-45
+                        self.Label_Comb_Vector_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Comb_Vector_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
                         
-                        adv_Yloc=adv_Yloc-25
-                        self.Label_Comb_Engrave_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Comb_Engrave_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
+                        adv_Yloc=adv_Yloc-45
+                        self.Label_Comb_Engrave_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Comb_Engrave_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
 
                         adv_Yloc=adv_Yloc-15
                         self.separator_segment.place(x=Xadvanced-1, y=adv_Yloc, width=wadv_use, height=2)
 
-                        adv_Yloc=adv_Yloc-25
-                        self.Label_Segment_Raster_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=21)
-                        self.Checkbutton_Segment_Raster_adv.place(x=Xadvanced+w_label_adv+2, y=adv_Yloc, width=25, height=23)
-                        ####
+                        adv_Yloc=adv_Yloc-45
+                        self.Label_Segment_Raster_adv.place(x=Xadvanced, y=adv_Yloc, width=w_label_adv, height=40)
+                        self.Checkbutton_Segment_Raster_adv.place(x=Xadvanced+165, y=adv_Yloc, width=40, height=40)
                         
                     else:
                         adv_Yloc=adv_Yloc-40
@@ -4712,6 +5019,12 @@ class Application(Frame):
                         self.Entry_Veng_passes.place_forget()
                         self.Label_Reng_passes.place_forget()
                         self.Entry_Reng_passes.place_forget()
+                        self.Veng_Passes_Button_Plus.place_forget()
+                        self.Veng_Passes_Button_Minus.place_forget()
+                        self.Reng_Passes_Button_Plus.place_forget()
+                        self.Reng_Passes_Button_Minus.place_forget()
+                        self.Vcut_Passes_Button_Plus.place_forget()
+                        self.Vcut_Passes_Button_Minus.place_forget()
 
                 else:
                     self.PreviewCanvas_frame.place_forget()
@@ -4746,6 +5059,12 @@ class Application(Frame):
                     self.Label_Segment_Raster_adv.place_forget()
                     self.Checkbutton_Segment_Raster_adv.place_forget()
 
+                    self.Veng_Passes_Button_Plus.place_forget()
+                    self.Veng_Passes_Button_Minus.place_forget()
+                    self.Reng_Passes_Button_Plus.place_forget()
+                    self.Reng_Passes_Button_Minus.place_forget()
+                    self.Vcut_Passes_Button_Plus.place_forget()
+                    self.Vcut_Passes_Button_Minus.place_forget()
 
                     self.Entry_Vcut_passes.place_forget()
                     self.Label_Vcut_passes.place_forget()
@@ -4757,7 +5076,7 @@ class Application(Frame):
                     self.Entry_Gcde_passes.place_forget()
                     self.Hide_Adv_Button.place_forget()
                     
-                    self.PreviewCanvas.configure( width = self.w-240, height = self.h-50 )
+                    self.PreviewCanvas.configure( width = self.w-300-40, height = self.h-50 )
                     self.PreviewCanvas_frame.place(x=Xvert_sep, y=10)
                     self.separator_vert.place_forget()
 
@@ -5376,7 +5695,7 @@ class Application(Frame):
         ######################################
         ###       Plot Reng Coords         ###
         ######################################
-        if self.include_Rpth.get() and self.RengData.ecoords!=[]:
+        if self.include_Rpth.get() and self.RengData.ecoords!=[] and not self.fastPlot.get():
             loop_old = -1
 
             #####
@@ -5404,7 +5723,7 @@ class Application(Frame):
         ######################################
         ###       Plot Veng Coords         ###
         ######################################
-        if self.include_Veng.get():
+        if self.include_Veng.get() and not self.fastPlot.get():
             loop_old = -1
             
 
@@ -5427,7 +5746,7 @@ class Application(Frame):
         ######################################
         ###       Plot Vcut Coords         ###
         ######################################
-        if self.include_Vcut.get():
+        if self.include_Vcut.get() and not self.fastPlot.get():
             loop_old = -1
 
             plot_coords = self.VcutData.ecoords
@@ -5449,7 +5768,7 @@ class Application(Frame):
         ######################################
         ###       Plot Gcode Coords        ###
         ######################################
-        if self.include_Gcde.get():  
+        if self.include_Gcde.get() and not self.fastPlot.get():
             loop_old = -1
             scale=1
 
@@ -5474,7 +5793,7 @@ class Application(Frame):
         ######################################
         ###       Plot Trace Coords        ###
         ######################################
-        if self.trace_window.winfo_exists():  # or DEBUG:
+        if self.trace_window.winfo_exists() and not self.fastPlot.get():  # or DEBUG:
             #####
             Xscale = 1/float(self.LaserXscale.get())
             Yscale = 1/float(self.LaserYscale.get())
