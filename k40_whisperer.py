@@ -3117,14 +3117,15 @@ class Application(Frame):
             self.statusbar.configure(bg='light yellow')
             self.master.bind("<Escape>", self.cancel_pick_point)
 
-    def cancel_pick_point(self, event=None):
+    def cancel_pick_point(self, event=None, quiet=False):
         if not getattr(self, '_pick_point_mode', False):
             return
         self._pick_point_mode = False
         self.PickPoint_Button.configure(bg='#d4f0c0', text="Pick Point")
         self.PreviewCanvas.configure(cursor="")
         self.statusbar.configure(bg='white')
-        self.statusMessage.set("Pick Point cancelled")
+        if not quiet:
+            self.statusMessage.set("Pick Point cancelled")
         try:
             self.master.unbind("<Escape>")
         except Exception:
@@ -3217,6 +3218,8 @@ class Application(Frame):
     def Rapid_Move(self,dx,dy):
         if self.GUI_Disabled:
             return
+        if getattr(self, '_pick_point_mode', False):
+            self.cancel_pick_point(quiet=True)
         if self.units.get()=="in":
             dx_inches = round(dx,3)
             dy_inches = round(dy,3)
@@ -4337,6 +4340,8 @@ class Application(Frame):
     def Home(self, event=None):
         if self.GUI_Disabled:
             return
+        if getattr(self, '_pick_point_mode', False):
+            self.cancel_pick_point(quiet=True)
         if self.k40 != None:
             self.k40.home_position()
         self.laserX  = 0.0
@@ -6075,6 +6080,8 @@ class Application(Frame):
     def move_head_window_temporary(self,new_pos_offset):
         if self.GUI_Disabled:
             return
+        if getattr(self, '_pick_point_mode', False):
+            self.cancel_pick_point(quiet=True)
         dx_inches = round(new_pos_offset[0]/1000.0,3)
         dy_inches = round(new_pos_offset[1]/1000.0,3)
         Xnew,Ynew = self.XY_in_bounds(dx_inches,dy_inches,no_size=True)
