@@ -1,23 +1,31 @@
-PROMPT $g
+@echo off
 rem ---------------------------------------------------------------------
-rem This file executes the build command for the windows executable file.
-rem It is here because I am lazy
+rem Build Windows executable for K40 Whisperer (Python 3 + PyInstaller)
 rem ---------------------------------------------------------------------
-del *.pyc
-rmdir /S /Q dist
-rmdir /S /Q dist64
+if exist build rmdir /S /Q build
+if exist dist rmdir /S /Q dist
+if exist k40_whisperer.spec del /Q k40_whisperer.spec
 
-rem rmdir /S /Q dist32
-rem PATH = %PATH%;D:\Python27_64\DLLs;D:\Python27_64\libs;D:\Python27_32\DLLs;D:\Python27_32\libs;D:\windows\System32
-rem D:\Python27_32\python.exe py2exe_setup.py py2exe
-rem rmdir /S /Q build
-rem move dist dist32
-rem pause
+py -m PyInstaller ^
+    --noconsole ^
+    --onefile ^
+    --icon=scorchworks.ico ^
+    --name=k40_whisperer ^
+    --hidden-import=lxml.etree ^
+    --hidden-import=lxml._elementpath ^
+    k40_whisperer.py
 
-del *.pyc
-PATH = %PATH%;D:\Python27_32\DLLs;D:\Python27_32\libs;D:\windows\System32;D:\Python27_32;D:\windows\System;D:\Python27_64\DLLs;D:\Python27_64\libs
-D:\Python27_64\python.exe py2exe_setup.py py2exe
-rmdir /S /Q build
-move dist dist64
+if errorlevel 1 (
+    echo.
+    echo Build failed! Make sure dependencies and PyInstaller are installed:
+    echo   py -m pip install -r requirements.txt pyinstaller
+    pause
+    exit /b 1
+)
+
+if exist build rmdir /S /Q build
+if exist k40_whisperer.spec del /Q k40_whisperer.spec
+
+echo.
+echo Build completed: dist\k40_whisperer.exe
 pause
-
