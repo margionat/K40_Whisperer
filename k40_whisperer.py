@@ -3089,11 +3089,13 @@ class Application(Frame):
     ####################################################
 
     def Move_Frame(self, dummy=None):
+        saved_offset = list(self.pos_offset)
         self.Move_UL()
         self.Move_UR()
         self.Move_LR()
         self.Move_LL()
         self.Move_UL()
+        self.move_head_window_temporary(saved_offset)
 
     def Move_Right(self,dummy=None):
         JOG_STEP = float( self.jog_step.get() )
