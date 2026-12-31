@@ -3201,11 +3201,11 @@ class Application(Frame):
         self.Rapid_Move( JOG_STEP,0 )
 
     def Move_Right_10(self,dummy=None):
-        JOG_STEP = float( self.jog_step.get() ) * 10.0
+        JOG_STEP = float( self.jog_step.get() ) * 2.0
         self.Rapid_Move( JOG_STEP,0 )
 
     def Move_Right_100(self,dummy=None):
-        JOG_STEP = float( self.jog_step.get() ) * 20.0
+        JOG_STEP = float( self.jog_step.get() ) * 5.0
         self.Rapid_Move( JOG_STEP,0 )
 
     def Move_Left(self,dummy=None):
@@ -3213,11 +3213,11 @@ class Application(Frame):
         self.Rapid_Move( -JOG_STEP,0 )
 
     def Move_Left_10(self,dummy=None):
-        JOG_STEP = float( self.jog_step.get() ) * 10.0
+        JOG_STEP = float( self.jog_step.get() ) * 2.0
         self.Rapid_Move( -JOG_STEP,0 )
 
     def Move_Left_100(self,dummy=None):
-        JOG_STEP = float( self.jog_step.get() ) * 20.0
+        JOG_STEP = float( self.jog_step.get() ) * 5.0
         self.Rapid_Move( -JOG_STEP,0 )
 
     def Move_Up(self,dummy=None):
@@ -3225,11 +3225,11 @@ class Application(Frame):
         self.Rapid_Move( 0,JOG_STEP )
 
     def Move_Up_10(self,dummy=None):
-        JOG_STEP = float( self.jog_step.get() ) * 10.0
+        JOG_STEP = float( self.jog_step.get() ) * 2.0
         self.Rapid_Move( 0,JOG_STEP )
 
     def Move_Up_100(self,dummy=None):
-        JOG_STEP = float( self.jog_step.get() ) * 20.0
+        JOG_STEP = float( self.jog_step.get() ) * 5.0
         self.Rapid_Move( 0,JOG_STEP )
 
     def Move_Down(self,dummy=None):
@@ -3237,11 +3237,11 @@ class Application(Frame):
         self.Rapid_Move( 0,-JOG_STEP )
 
     def Move_Down_10(self,dummy=None):
-        JOG_STEP = float( self.jog_step.get() ) * 10.0
+        JOG_STEP = float( self.jog_step.get() ) * 2.0
         self.Rapid_Move( 0,-JOG_STEP )
 
     def Move_Down_100(self,dummy=None):
-        JOG_STEP = float( self.jog_step.get() ) * 20.0
+        JOG_STEP = float( self.jog_step.get() ) * 5.0
         self.Rapid_Move( 0,-JOG_STEP )
 
     def Rapid_Move(self,dx,dy):
