@@ -1015,7 +1015,7 @@ class Application(Frame):
 
         w = int(self.master.winfo_width())
         h = int(self.master.winfo_height())
-        HUD_X2 = w-20
+        HUD_X2 = w-60
         HUD_Y2 = h-75
         
         self.PreviewCanvas.delete("HUD")
