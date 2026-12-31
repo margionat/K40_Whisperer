@@ -477,7 +477,7 @@ class egv:
                     else:
                         yoffset = -Raster_step
                         
-                    if (dy+yoffset)*(abs(yoffset)/yoffset) < 0:
+                    if ((dy+yoffset)*(abs(yoffset)/yoffset) < 0) or (dy*Raster_step <= 0):
                         self.flush(laser_on=False)
 
                         if not Rapid_Feed_Rate:
