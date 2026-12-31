@@ -3054,6 +3054,35 @@ class Application(Frame):
         else:
             pass
 
+    def _move_to_design_fraction(self, fx, fy):
+        """Move temporary cursor to fractional position (fx in 0..1 left-to-right, fy in 0..1 top-to-bottom)."""
+        xmin, xmax, ymin, ymax = self.Get_Design_Bounds()
+        w = xmax - xmin
+        h = ymax - ymin
+        if self.HomeUR.get():
+            Xnew = self.laserX + (1.0 - fx) * w
+            DX = round((1.0 - fx) * w * 1000.0)
+        else:
+            Xnew = self.laserX + fx * w
+            DX = round(fx * w * 1000.0)
+        Ynew = self.laserY - fy * h
+        (Xsize, Ysize) = self.LASER_Size()
+        if Xnew <= Xsize + .001 and Ynew >= -Ysize - .001:
+            DY = round(fy * h * 1000.0)
+            self.move_head_window_temporary([DX, -DY])
+
+    def Move_TC(self, dummy=None):
+        self._move_to_design_fraction(0.5, 0.0)
+
+    def Move_BC(self, dummy=None):
+        self._move_to_design_fraction(0.5, 1.0)
+
+    def Move_ML(self, dummy=None):
+        self._move_to_design_fraction(0.0, 0.5)
+
+    def Move_MR(self, dummy=None):
+        self._move_to_design_fraction(1.0, 0.5)
+
     def Move_Arbitrary(self,MoveX,MoveY,dummy=None):
         if self.GUI_Disabled:
             return
@@ -4766,9 +4795,11 @@ class Application(Frame):
                     bsz=32
                     xoffst=112
                     
-                    self.Up_Button_100.place (x=xoffst+12+bsz - bsz*2, y=Yloc, width=bsz*5, height=bsz)
-                    self.UL_Button.place     (x=xoffst+12-bsz*2,       y=Yloc, width=bsz,   height=bsz)
-                    self.UR_Button.place     (x=xoffst+12+bsz*4,       y=Yloc, width=bsz,   height=bsz)
+                    self.UL_Button.place      (x=xoffst+12-bsz*2, y=Yloc, width=bsz,   height=bsz)
+                    self.Up_Button_100.place  (x=xoffst+12-bsz,   y=Yloc, width=bsz*2, height=bsz)
+                    self.TC_Button.place      (x=xoffst+12+bsz,   y=Yloc, width=bsz,   height=bsz)
+                    self.Up_Button_100_2.place(x=xoffst+12+bsz*2, y=Yloc, width=bsz*2, height=bsz)
+                    self.UR_Button.place      (x=xoffst+12+bsz*4, y=Yloc, width=bsz,   height=bsz)
                     Yloc=Yloc+bsz
 
                     self.Up_Button_10.place  (x=xoffst+12+bsz - bsz,   y=Yloc, width=bsz*3, height=bsz)
@@ -4777,15 +4808,19 @@ class Application(Frame):
                     self.Up_Button.place     (x=xoffst+12+bsz,         y=Yloc, width=bsz,   height=bsz)
                     Yloc=Yloc+bsz
 
-                    self.Left_Button.place     (x=xoffst+12,           y=Yloc,       width=bsz, height=bsz)
-                    self.Left_Button_10.place  (x=xoffst+12-bsz,       y=Yloc-bsz,   width=bsz, height=bsz*3)
-                    self.Left_Button_100.place (x=xoffst+12-bsz*2,     y=Yloc-bsz*2, width=bsz, height=bsz*5)
+                    self.Left_Button.place       (x=xoffst+12,       y=Yloc,       width=bsz, height=bsz)
+                    self.Left_Button_10.place    (x=xoffst+12-bsz,   y=Yloc-bsz,   width=bsz, height=bsz*3)
+                    self.Left_Button_100.place   (x=xoffst+12-bsz*2, y=Yloc-bsz*2, width=bsz, height=bsz*2)
+                    self.ML_Button.place         (x=xoffst+12-bsz*2, y=Yloc,       width=bsz, height=bsz)
+                    self.Left_Button_100_2.place (x=xoffst+12-bsz*2, y=Yloc+bsz,   width=bsz, height=bsz*2)
 
-                    self.CC_Button.place       (x=xoffst+12+bsz,       y=Yloc,       width=bsz, height=bsz)
+                    self.CC_Button.place         (x=xoffst+12+bsz,   y=Yloc,       width=bsz, height=bsz)
 
-                    self.Right_Button.place    (x=xoffst+12+bsz*2,     y=Yloc,       width=bsz, height=bsz)
-                    self.Right_Button_10.place (x=xoffst+12+bsz*3,     y=Yloc-bsz,   width=bsz, height=bsz*3)
-                    self.Right_Button_100.place(x=xoffst+12+bsz*4,     y=Yloc-bsz*2, width=bsz, height=bsz*5)
+                    self.Right_Button.place      (x=xoffst+12+bsz*2, y=Yloc,       width=bsz, height=bsz)
+                    self.Right_Button_10.place   (x=xoffst+12+bsz*3, y=Yloc-bsz,   width=bsz, height=bsz*3)
+                    self.Right_Button_100.place  (x=xoffst+12+bsz*4, y=Yloc-bsz*2, width=bsz, height=bsz*2)
+                    self.MR_Button.place         (x=xoffst+12+bsz*4, y=Yloc,       width=bsz, height=bsz)
+                    self.Right_Button_100_2.place(x=xoffst+12+bsz*4, y=Yloc+bsz,   width=bsz, height=bsz*2)
                     Yloc=Yloc+bsz
 
                     self.Down_Button.place     (x=xoffst+12+bsz,       y=Yloc, width=bsz,   height=bsz)
@@ -4794,9 +4829,11 @@ class Application(Frame):
                     self.Down_Button_10.place  (x=xoffst+12+bsz - bsz, y=Yloc, width=bsz*3, height=bsz)
                     Yloc=Yloc+bsz
 
-                    self.Down_Button_100.place (x=xoffst+12+bsz - bsz*2, y=Yloc, width=bsz*5, height=bsz)
-                    self.LL_Button.place       (x=xoffst+12-bsz*2,       y=Yloc, width=bsz,   height=bsz)
-                    self.LR_Button.place       (x=xoffst+12+bsz*4,       y=Yloc, width=bsz,   height=bsz)
+                    self.LL_Button.place        (x=xoffst+12-bsz*2, y=Yloc, width=bsz,   height=bsz)
+                    self.Down_Button_100.place  (x=xoffst+12-bsz,   y=Yloc, width=bsz*2, height=bsz)
+                    self.BC_Button.place        (x=xoffst+12+bsz,   y=Yloc, width=bsz,   height=bsz)
+                    self.Down_Button_100_2.place(x=xoffst+12+bsz*2, y=Yloc, width=bsz*2, height=bsz)
+                    self.LR_Button.place        (x=xoffst+12+bsz*4, y=Yloc, width=bsz,   height=bsz)
 
                     Yloc=Yloc+bsz
                     ###########################################################################
@@ -4843,18 +4880,26 @@ class Application(Frame):
                     self.Up_Button.place_forget()
                     self.Up_Button_10.place_forget()
                     self.Up_Button_100.place_forget()
+                    self.Up_Button_100_2.place_forget()
+                    self.TC_Button.place_forget()
                     self.UR_Button.place_forget()
                     self.Left_Button.place_forget()
                     self.Left_Button_10.place_forget()
                     self.Left_Button_100.place_forget()
+                    self.Left_Button_100_2.place_forget()
+                    self.ML_Button.place_forget()
                     self.CC_Button.place_forget()
                     self.Right_Button.place_forget()
                     self.Right_Button_10.place_forget()
                     self.Right_Button_100.place_forget()
+                    self.Right_Button_100_2.place_forget()
+                    self.MR_Button.place_forget()
                     self.LL_Button.place_forget()
                     self.Down_Button.place_forget()
                     self.Down_Button_10.place_forget()
                     self.Down_Button_100.place_forget()
+                    self.Down_Button_100_2.place_forget()
+                    self.BC_Button.place_forget()
                     self.LR_Button.place_forget()
                     self.Label_GoToX.place_forget()
                     self.Label_GoToY.place_forget()
