@@ -338,3 +338,14 @@ Version 0.70:
 - Fixed power control for M3 Nano under Python 3 and a couple of other Python 3 issues 
 - Incorporated new dialog for pause resume
 
+Version 0.90 (MarNat Fork - based on 0.71):
+- Adopted modularized UI structure (ui/ panels and dialogs), DXF/SVG layer visibility controls, and Reference Points from spaxxomatic/k40_whisperer_pro.
+- Added Raster Image Segmentation ("Segment Raster Regions" in Advanced Settings) inspired by griches/K40_Whisperer_Image_Segmentation, re-implemented in pure Python + Pillow (no numpy/scipy required) with coarse-grid downsampling for fast detection.
+- Fixed egv.py raster rapid move handling when jumping up or horizontally between segmented raster regions.
+- Ported TURBO toolbar and touch-friendly UI from AfBu/k40whisperer_turbo: color-coded buttons, +/- controls for jog step/speeds/passes, Fast Plot, Fullscreen, XY Store/Restore, and 5 configuration preset slots + default (D).
+- Added Frame button (traces all 4 corners of the design and restores the previous cursor offset).
+- Added Pick Point button to move the temporary cursor to any clicked point on the design preview (Esc or right-click to cancel; auto-cancels on other move actions).
+- Added edge-center alignment buttons (TC, BC, ML, MR) with matching icons, and split outer jog buttons into (x2) and (x5) scales with labels.
+- Adjusted compact left panel button sizing (~20% smaller) and "Calculate Raster Time" button position to clear the TURBO toolbar.
+- Updated build_exe.bat for Python 3 + PyInstaller and added README.md.
+
