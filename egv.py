@@ -482,7 +482,12 @@ class egv:
 
                         if not Rapid_Feed_Rate:
                             self.write(ord("N"))
-                            self.make_dir_dist(0,dy+yoffset)
+                            if dy * Raster_step <= 0:
+                                tiny_step = Raster_step / abs(Raster_step)
+                                self.make_dir_dist(0, (dy + yoffset) - tiny_step)
+                                self.make_dir_dist(0, tiny_step)
+                            else:
+                                self.make_dir_dist(0, dy + yoffset)
                             self.flush(laser_on=False)
                             self.write(ord("S"))
                             self.write(ord("E"))

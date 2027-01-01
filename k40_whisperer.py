@@ -2137,7 +2137,8 @@ class Application(Frame):
                     del image_temp
 
                     if regions:
-                        regions.sort(key=lambda r: (r['center_x'], r['center_y']))
+                        # Sort top-to-bottom (min_y), then left-to-right (min_x)
+                        regions.sort(key=lambda r: (r['bbox'][1], r['bbox'][0]))
                         total_regions = len(regions)
                         for region_idx, region_info in enumerate(regions):
                             if self.stop[0] == True:
