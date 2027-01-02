@@ -2154,12 +2154,7 @@ class Application(Frame):
                             if region_ecoords:
                                 min_x, min_y, max_x, max_y = region_info['bbox']
                                 self.RengData_regions.append({
-                                    'bbox': (
-                                        min_x / self.input_dpi,
-                                        (him - min_y) / self.input_dpi,
-                                        (max_x + 1) / self.input_dpi,
-                                        (him - (max_y + 1)) / self.input_dpi,
-                                    ),
+                                    'px_bbox': (min_x, min_y, max_x + 1, max_y + 1),
                                     'ecoords': region_ecoords,
                                 })
                             ecoords.extend(region_ecoords)
@@ -5930,17 +5925,14 @@ class Application(Frame):
                     Yscale_r = 1.0 / float(self.LaserYscale.get())
                     if self.rotary.get():
                         Yscale_r = Yscale_r * (1.0 / float(self.LaserRscale.get()))
+                    x_img_left = x_lft + XlineShift / self.PlotScale
+                    y_img_top  = y_top - YlineShift / self.PlotScale
                     for r_idx, reg in enumerate(self.RengData_regions):
-                        rx0, ry_top, rx1, ry_bot = reg['bbox']
-                        if self.HomeUR.get():
-                            maxx_r = float(self.LaserXsize.get()) / self.units_scale
-                            xplt1 = x_lft + (maxx_r - rx1 * Xscale_r - self.laserX) / self.PlotScale
-                            xplt2 = x_lft + (maxx_r - rx0 * Xscale_r - self.laserX) / self.PlotScale
-                        else:
-                            xplt1 = x_lft + (rx0 * Xscale_r + XlineShift) / self.PlotScale
-                            xplt2 = x_lft + (rx1 * Xscale_r + XlineShift) / self.PlotScale
-                        yplt1 = y_top - (ry_top * Yscale_r - ymax + YlineShift) / self.PlotScale
-                        yplt2 = y_top - (ry_bot * Yscale_r - ymax + YlineShift) / self.PlotScale
+                        px0, py0, px1, py1 = reg['px_bbox']
+                        xplt1 = x_img_left + (px0 / self.input_dpi * Xscale_r) / self.PlotScale
+                        xplt2 = x_img_left + (px1 / self.input_dpi * Xscale_r) / self.PlotScale
+                        yplt1 = y_img_top  + (py0 / self.input_dpi * Yscale_r) / self.PlotScale
+                        yplt2 = y_img_top  + (py1 / self.input_dpi * Yscale_r) / self.PlotScale
                         self.segID.append(
                             self.PreviewCanvas.create_rectangle(
                                 xplt1, yplt1, xplt2, yplt2,
