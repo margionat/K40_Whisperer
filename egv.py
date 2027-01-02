@@ -271,7 +271,13 @@ class egv:
                             stop_calc=None,
                             FlipXoffset=None,
                             Rapid_Feed_Rate=0,
-                            use_laser=True):
+                            use_laser=True,
+                            emit_header=True,
+                            emit_footer=True,
+                            return_to_start=True,
+                            finalX=None,
+                            finalY=None,
+                            end_pos_out=None):
 
         #print("make_egv_data",Rapid_Feed_Rate,len(ecoords_in))
         #print("Rapid_Feed_Rate=",Rapid_Feed_Rate)
@@ -419,9 +425,12 @@ class egv:
             if Rapid_Feed_Rate:
                 self.make_egv_rapid(DXstart,DYstart,Rapid_Feed_Rate,board_name,finish=False)
 
-            ##self.write(ord("I"))
-            for code in speed:
-                self.write(code)
+            if emit_header:
+                for code in speed:
+                    self.write(code)
+            elif Rapid_Feed_Rate:
+                for code in speed:
+                    self.write(code)
 
             if not Rapid_Feed_Rate:
                 self.make_dir_dist(DXstart,DYstart)
@@ -558,40 +567,51 @@ class egv:
 
             self.flush(laser_on=False)
 
+            if end_pos_out is not None:
+                end_pos_out[:] = [lastx / scale, lasty / scale]
 
-            dx_final = (startX - lastx)
-            if Raster_step < 0:
-                dy_final = (startY - lasty) + Raster_step
-            else:
-                dy_final = (startY - lasty) - Raster_step
-           
-            ##############################################################
-            max_return_feed = 50.0
-            final_feed = 0
-            if Rapid_Feed_Rate:
-                final_feed = Rapid_Feed_Rate
-            elif Feed > max_return_feed:
-                final_feed = max_return_feed
+            if return_to_start:
+                retX = startX if finalX is None else int(round(finalX * scale, 0))
+                retY = startY if finalY is None else int(round(finalY * scale, 0))
+                dx_final = (retX - lastx)
+                if Raster_step < 0:
+                    dy_final = (retY - lasty) + Raster_step
+                else:
+                    dy_final = (retY - lasty) - Raster_step
+               
+                ##############################################################
+                max_return_feed = 50.0
+                final_feed = 0
+                if Rapid_Feed_Rate:
+                    final_feed = Rapid_Feed_Rate
+                elif Feed > max_return_feed:
+                    final_feed = max_return_feed
 
-            if final_feed:
-                self.change_speed(final_feed,board_name,laser_on=False,pad=False)
-                dy_final = dy_final + abs(Raster_step)
-                self.make_dir_dist(dx_final,dy_final)
+                if final_feed:
+                    self.change_speed(final_feed,board_name,laser_on=False,pad=False)
+                    dy_final = dy_final + abs(Raster_step)
+                    self.make_dir_dist(dx_final,dy_final)
+                else:
+                    self.write(ord("N"))
+                    self.make_dir_dist(dx_final,dy_final)
+                    self.flush(laser_on=False)
+                    self.write(ord("S"))
+                    self.write(ord("E"))
             else:
+                # Exit raster mode cleanly before next region
                 self.write(ord("N"))
-                self.make_dir_dist(dx_final,dy_final)
-                self.flush(laser_on=False)
                 self.write(ord("S"))
                 self.write(ord("E"))
             ##############################################################
             
            
-        # Append Footer
-        self.flush(laser_on=False)
-        self.write(ord("F"))
-        self.write(ord("N"))
-        self.write(ord("S"))
-        self.write(ord("E"))
+        if emit_footer:
+            # Append Footer
+            self.flush(laser_on=False)
+            self.write(ord("F"))
+            self.write(ord("N"))
+            self.write(ord("S"))
+            self.write(ord("E"))
         update_gui("EGV Data Complete")
         return
 

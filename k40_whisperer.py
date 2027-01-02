@@ -128,6 +128,7 @@ class Application(Frame):
 
     def resetPath(self):
         self.RengData  = ECoord()
+        self.RengData_regions = []
         self.VengData  = ECoord()
         self.VcutData  = ECoord()
         self.GcodeData = ECoord()
@@ -2136,6 +2137,7 @@ class Application(Frame):
                     regions = self.segment_raster_image(image_temp, min_region_size=100)
                     del image_temp
 
+                    self.RengData_regions = []
                     if regions:
                         # Sort top-to-bottom (min_y), then left-to-right (min_x)
                         regions.sort(key=lambda r: (r['bbox'][1], r['bbox'][0]))
@@ -2149,6 +2151,17 @@ class Application(Frame):
                                 region_info, him, im_height_mils, Raster_step, cutoff, loop,
                                 region_idx=region_idx, total_regions=total_regions
                             )
+                            if region_ecoords:
+                                min_x, min_y, max_x, max_y = region_info['bbox']
+                                self.RengData_regions.append({
+                                    'bbox': (
+                                        min_x / self.input_dpi,
+                                        (him - min_y) / self.input_dpi,
+                                        (max_x + 1) / self.input_dpi,
+                                        (him - (max_y + 1)) / self.input_dpi,
+                                    ),
+                                    'ecoords': region_ecoords,
+                                })
                             ecoords.extend(region_ecoords)
                             LENGTH += region_len
                             n_scanlines += region_scanlines
@@ -2156,6 +2169,7 @@ class Application(Frame):
                                 hcoords.extend(region_hcoords)
                                 hcoords = my_hull.convexHullecoords(hcoords)
                 else:
+                    self.RengData_regions = []
                     Reng_np = image_temp.load()
                     del image_temp
                     for i_step in range(0,im_height_mils,Raster_step):
@@ -4102,19 +4116,46 @@ class Application(Frame):
                 self.statusMessage.set("Generating EGV data...")
                 self.master.update()
                 Raster_Eng_egv_inst = egv(target=lambda s:Raster_Eng_data.append(s))
-                Raster_Eng_egv_inst.make_egv_data(
-                                                self.RengData.ecoords,            \
-                                                startX=raster_startx,             \
-                                                startY=raster_starty,             \
-                                                Feed = Feed_Rate,                 \
-                                                board_name=self.board_name.get(), \
-                                                Raster_step = Raster_step,        \
-                                                update_gui=self.update_gui,       \
-                                                stop_calc=self.stop,              \
-                                                FlipXoffset=FlipXoffset,          \
-                                                Rapid_Feed_Rate = Rapid_Feed,     \
-                                                use_laser=True
-                                                )
+                regions_list = getattr(self, 'RengData_regions', [])
+                if self.segment_raster.get() and len(regions_list) > 1:
+                    cur_pos = [raster_startx, raster_starty]
+                    n_reg = len(regions_list)
+                    for idx, reg in enumerate(regions_list):
+                        is_first = (idx == 0)
+                        is_last = (idx == n_reg - 1)
+                        Raster_Eng_egv_inst.make_egv_data(
+                            reg['ecoords'],
+                            startX=cur_pos[0],
+                            startY=cur_pos[1],
+                            Feed=Feed_Rate,
+                            board_name=self.board_name.get(),
+                            Raster_step=Raster_step,
+                            update_gui=self.update_gui,
+                            stop_calc=self.stop,
+                            FlipXoffset=FlipXoffset,
+                            Rapid_Feed_Rate=Rapid_Feed,
+                            use_laser=True,
+                            emit_header=is_first,
+                            emit_footer=is_last,
+                            return_to_start=is_last,
+                            finalX=raster_startx,
+                            finalY=raster_starty,
+                            end_pos_out=cur_pos,
+                        )
+                else:
+                    Raster_Eng_egv_inst.make_egv_data(
+                                                    self.RengData.ecoords,            \
+                                                    startX=raster_startx,             \
+                                                    startY=raster_starty,             \
+                                                    Feed = Feed_Rate,                 \
+                                                    board_name=self.board_name.get(), \
+                                                    Raster_step = Raster_step,        \
+                                                    update_gui=self.update_gui,       \
+                                                    stop_calc=self.stop,              \
+                                                    FlipXoffset=FlipXoffset,          \
+                                                    Rapid_Feed_Rate = Rapid_Feed,     \
+                                                    use_laser=True
+                                                    )
                 #print(len(Raster_Eng_data))
                 Raster_Eng_data=Raster_Eng_egv_inst.strip_redundant_codes(Raster_Eng_data)
                 #print(len(Raster_Eng_data))
@@ -5354,12 +5395,21 @@ class Application(Frame):
             self._stop_simulation()
             return
 
-        # Require at least one visible vector dataset
+        # Require at least one visible dataset (raster or vector)
+        has_reng  = self.include_Reng.get() and self.RengData.image is not None
         has_vcut  = self.include_Vcut.get() and self.VcutData.ecoords != []
         has_veng  = self.include_Veng.get() and self.VengData.ecoords != []
         has_gcde  = self.include_Gcde.get() and self.GcodeData.ecoords != []
-        if not (has_vcut or has_veng or has_gcde):
-            self.statusMessage.set("No vector data to simulate")
+        if not (has_reng or has_vcut or has_veng or has_gcde):
+            self.statusMessage.set("No data to simulate")
+            self.statusbar.configure(bg='yellow')
+            return
+
+        if has_reng and self.RengData.ecoords == []:
+            self.make_raster_coords()
+        has_reng = self.include_Reng.get() and self.RengData.ecoords != []
+        if not (has_reng or has_vcut or has_veng or has_gcde):
+            self.statusMessage.set("No data to simulate")
             self.statusbar.configure(bg='yellow')
             return
 
@@ -5391,6 +5441,15 @@ class Application(Frame):
         # dx/dy already in the same space Plot_Data passes to Plot_Line
         sim_coords = []
         loop_offset = 0
+
+        if has_reng:
+            Xscale = 1.0 / float(self.LaserXscale.get())
+            Yscale = 1.0 / float(self.LaserYscale.get())
+            if self.rotary.get():
+                Yscale = Yscale * (1.0 / float(self.LaserRscale.get()))
+            for c in self.RengData.ecoords:
+                sim_coords.append([c[0] * Xscale, c[1] * Yscale - t['ymax'], c[2] + loop_offset, 'gray35'])
+            loop_offset = (max(sc[2] for sc in sim_coords) + 1) if sim_coords else 0
 
         if has_vcut:
             coords = self.VcutData.ecoords
@@ -5862,6 +5921,34 @@ class Application(Frame):
                     debug_message(traceback.format_exc())
                     
                 self.Plot_Raster(self.laserX+.001, self.laserY-.001, x_lft,y_top,self.PlotScale,im=self.UI_image)
+                if self.segment_raster.get() and getattr(self, 'RengData_regions', None) and not self.fastPlot.get():
+                    Xscale_r = 1.0 / float(self.LaserXscale.get())
+                    Yscale_r = 1.0 / float(self.LaserYscale.get())
+                    if self.rotary.get():
+                        Yscale_r = Yscale_r * (1.0 / float(self.LaserRscale.get()))
+                    for r_idx, reg in enumerate(self.RengData_regions):
+                        rx0, ry_top, rx1, ry_bot = reg['bbox']
+                        if self.HomeUR.get():
+                            maxx_r = float(self.LaserXsize.get()) / self.units_scale
+                            xplt1 = x_lft + (maxx_r - rx1 * Xscale_r - self.laserX) / self.PlotScale
+                            xplt2 = x_lft + (maxx_r - rx0 * Xscale_r - self.laserX) / self.PlotScale
+                        else:
+                            xplt1 = x_lft + (rx0 * Xscale_r + XlineShift) / self.PlotScale
+                            xplt2 = x_lft + (rx1 * Xscale_r + XlineShift) / self.PlotScale
+                        yplt1 = y_top - (ry_top * Yscale_r - ymax + YlineShift) / self.PlotScale
+                        yplt2 = y_top - (ry_bot * Yscale_r - ymax + YlineShift) / self.PlotScale
+                        self.segID.append(
+                            self.PreviewCanvas.create_rectangle(
+                                xplt1, yplt1, xplt2, yplt2,
+                                outline='dark orange', dash=(4, 4), width=1, tags='LaserTag'
+                            )
+                        )
+                        self.segID.append(
+                            self.PreviewCanvas.create_text(
+                                xplt1 + 4, yplt1 + 4, anchor=NW,
+                                text="#%d" % (r_idx + 1), fill='dark orange', tags='LaserTag'
+                            )
+                        )
         else:
             self.UI_image = None
 
