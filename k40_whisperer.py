@@ -5524,9 +5524,10 @@ class Application(Frame):
                 xp0    = xlft + (xold + xshift) / scale
                 yp0    = ytop  - (yold + yshift) / scale
                 seg_px = sqrt((xp1 - xp0)**2 + (yp1 - yp0)**2)
-                if budget < seg_px:
+                cost   = seg_px / 10.0 if color == 'gray35' else seg_px
+                if budget < cost:
                     break   # not enough budget; draw this segment next frame
-                budget -= seg_px
+                budget -= cost
                 canvas.create_line(xp0, yp0, xp1, yp1,
                                    fill=color, capstyle='round', width=0,
                                    tags='SimLine')
