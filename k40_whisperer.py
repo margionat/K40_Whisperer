@@ -5406,7 +5406,11 @@ class Application(Frame):
             return
 
         if has_reng and self.RengData.ecoords == []:
-            self.make_raster_coords()
+            self.stop[0] = False
+            try:
+                self.make_raster_coords()
+            finally:
+                self.stop[0] = True
         has_reng = self.include_Reng.get() and self.RengData.ecoords != []
         if not (has_reng or has_vcut or has_veng or has_gcde):
             self.statusMessage.set("No data to simulate")
